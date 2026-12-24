@@ -1,0 +1,52 @@
+<Window x:Class="RadioLibrary.Demo.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:RadioLibrary.Demo"
+        Title="RadioLibrary" Width="1360" Height="820" WindowStartupLocation="CenterScreen">
+  <TabControl x:Name="Pages" BorderThickness="0" Background="#F3F4F7">
+    <TabItem Header="RF" Padding="14,4">
+  <DockPanel Background="#F3F4F7">
+    <DockPanel DockPanel.Dock="Right" Width="320">
+      <StackPanel DockPanel.Dock="Top" Margin="10,10,10,4">
+        <TextBlock Text="Use" />
+        <ComboBox x:Name="Presets" Margin="0,2,0,8" SelectionChanged="OnPreset" />
+        <CheckBox x:Name="In3D" Content="3D waterfall" Margin="0,0,0,8" Click="OnIn3D" />
+        <StackPanel Orientation="Horizontal">
+          <Button Content="Whole span" Padding="8,3" Click="OnResetView" />
+          <Button Content="Clear hold" Padding="8,3" Margin="6,0" Click="OnClearHold" />
+          <Button Content="Clear" Padding="8,3" Click="OnClear" />
+        </StackPanel>
+      </StackPanel>
+      <TabControl Margin="6">
+        <TabItem x:Name="SpectrumTab" Header="Spectrum" />
+        <TabItem x:Name="WaterfallTab" Header="Waterfall" />
+        <TabItem x:Name="LandscapeTab" Header="3D" />
+      </TabControl>
+    </DockPanel>
+    <Grid x:Name="Displays">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="2*" />
+        <RowDefinition Height="4" />
+        <RowDefinition Height="3*" />
+      </Grid.RowDefinitions>
+      <GridSplitter Grid.Row="1" Height="4" HorizontalAlignment="Stretch" Background="#2A2F3C" />
+    </Grid>
+  </DockPanel>
+    </TabItem>
+    <TabItem Header="Receiver" Padding="14,4">
+      <local:ReceiverPage x:Name="Receiver" />
+    </TabItem>
+    <TabItem Header="Audio" Padding="14,4">
+      <DockPanel Background="#F3F4F7">
+        <DockPanel DockPanel.Dock="Right" Width="320">
+          <StackPanel DockPanel.Dock="Top" Margin="10,10,10,4">
+            <TextBlock Text="Use" />
+            <ComboBox x:Name="AudioPresets" Margin="0,2,0,8" SelectionChanged="OnAudioPreset" />
+          </StackPanel>
+          <ContentControl x:Name="AudioOptions" />
+        </DockPanel>
+        <ContentControl x:Name="AudioDisplay" />
+      </DockPanel>
+    </TabItem>
+  </TabControl>
+</Window>

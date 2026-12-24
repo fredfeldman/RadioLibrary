@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- No WPF here, so that a service or a command line tool can use it too. -->
+    <TargetFramework></TargetFramework>
+    <TargetFrameworks>net10.0;net8.0</TargetFrameworks>
+    <UseWPF>false</UseWPF>
+    <Version>0.1.0</Version>
+    <Description>Demodulators and spectra for radio apps: AM, FM, SSB and CW from IQ samples to sound.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RadioLibrary.Dsp.Tests" />
+  </ItemGroup>
+</Project>

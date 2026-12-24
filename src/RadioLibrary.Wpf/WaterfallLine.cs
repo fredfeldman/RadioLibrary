@@ -1,0 +1,95 @@
+namespace RadioLibrary;
+
+/// <summary>One spectrum of the past: its levels, and the frequencies and time they belong to.</summary>
+internal sealed class WaterfallLine
+{
+    /// <summary>Lines keep at most this many bins; more are reduced by their peaks.</summary>
+    private const int MaxBins = 8192;
+
+    private short[] _levels = [];     // dB × 100
+
+    public double Start { get; private set; }
+    public double BinHz { get; private set; }
+    /// <summary>UTC.</summary>
+    public DateTime Time { get; private set; }
+
+    public void Store(ReadOnlySpan<float> levels, double start, double binHz, DateTime time)
+    {
+        // Groups of the same size, so that each kept bin still has one width.
+        int group = (levels.Length + MaxBins - 1) / MaxBins, bins = (levels.Length + group - 1) / group;
+        if (_levels.Length != bins) _levels = new short[bins];
+        for (int i = 0; i < bins; i++)
+            _levels[i] = (short)(SpectrumMath.Reduce(levels[(i * group)..Math.Min((i + 1) * group, levels.Length)], Detector.Peak) * 100);
+        (Start, BinHz, Time) = (start, binHz * group, time);
+    }
+
+    /// <summary>In dB. Null outside the line.</summary>
+    public double? LevelAt(double hz)
+    {
+        double bin = Math.Floor((hz - Start) / BinHz);
+        return bin >= 0 && bin < _levels.Length ? _levels[(int)bin] / 100.0 : null;
+    }
+
+    /// <summary>One level per column of the view; -infinity where there is no data.</summary>
+    /// <param name="scratch">Room to work in, kept by the caller from line to line.</param>
+    public void Project(double viewStart, double viewSpan, Span<float> columns, Detector detector, bool interpolate, bool fillTop, ref float[] scratch)
+    {
+        // Only the bins in view, and two beside them for the slopes.
+        int from = (int)Math.Clamp((viewStart - Start) / BinHz - 2, 0, _levels.Length);
+        int to = (int)Math.Clamp((viewStart + viewSpan - Start) / BinHz + 3, from, _levels.Length);
+        var levels = _levels.AsSpan(from, to - from);
+        if (scratch.Length < levels.Length) scratch = new float[levels.Length];
+        for (int i = 0; i < levels.Length; i++) scratch[i] = levels[i] * 0.01f;
+        SpectrumMath.Project(scratch.AsSpan(0, levels.Length), Start + from * BinHz, BinHz, viewStart, viewSpan, columns, detector, interpolate, fillTop && to == _levels.Length);
+    }
+}
+
+/// <summary>Joins spectra to lines, so that a waterfall moves at a speed of its own.</summary>
+internal sealed class LineJoiner
+{
+    private float[] _joined = [];
+    private int _count;
+    private double _start, _binHz;
+    private DateTime _due = DateTime.MinValue;
+
+    public void Reset() => (_count, _due) = (0, DateTime.MinValue);
+
+    /// <summary>Takes one spectrum. True if it completes a line.</summary>
+    /// <param name="linesPerSecond">0 makes a line of every spectrum.</param>
+    public bool Add(ReadOnlySpan<float> levels, double start, double binHz, DateTime time, double linesPerSecond, Detector detector, out ReadOnlySpan<float> line)
+    {
+        line = levels;
+        if (linesPerSecond <= 0)
+        {
+            _count = 0;
+            return true;
+        }
+
+        if (_joined.Length != levels.Length || _start != start || _binHz != binHz) _count = 0;
+        if (_joined.Length != levels.Length) _joined = new float[levels.Length];
+        (_start, _binHz) = (start, binHz);
+        if (_count == 0 || detector == Detector.Sample) levels.CopyTo(_joined);
+        else
+        {
+            for (int i = 0; i < _joined.Length; i++)
+            {
+                _joined[i] = detector switch
+                {
+                    Detector.Peak => Math.Max(_joined[i], levels[i]),
+                    Detector.Minimum => Math.Min(_joined[i], levels[i]),
+                    _ => _joined[i] + (levels[i] - _joined[i]) / (_count + 1),
+                };
+            }
+        }
+        _count++;
+
+        var interval = TimeSpan.FromSeconds(1 / linesPerSecond);
+        // A recording started again goes back in time: then nothing is due any more.
+        if (time < _due && _due - time <= interval) return false;
+        // From when it was due, so that the speed is right on average; from now after a pause.
+        _due = time - _due < interval && time >= _due ? _due + interval : time + interval;
+        _count = 0;
+        line = _joined;
+        return true;
+    }
+}
