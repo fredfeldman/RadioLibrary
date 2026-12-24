@@ -1,6 +1,20 @@
 # RadioLibrary
 
-Components for radio apps, for .NET 10 and .NET 8. They depend on no radio.
+[![CI](https://github.com/fredfeldman/RadioLibrary/actions/workflows/ci.yml/badge.svg)](https://github.com/fredfeldman/RadioLibrary/actions/workflows/ci.yml)
+[![License: GPL v3 or later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+
+Components for radio apps, for .NET 10 and .NET 8: spectrum and waterfall displays for WPF, demodulators, and an analyzer that
+tells what a signal is. They depend on no radio.
+
+![A satellite band as a spectrum and a 3D waterfall](docs/images/satellite-band-3d.png)
+
+| | |
+|---|---|
+| ![HF voice, spectrum and waterfall](docs/images/hf-voice.png) | ![Broadcast FM in stereo with RDS](docs/images/broadcast.png) |
+| ![The analyzer names an FSK signal](docs/images/analyzer.png) | ![Audio spectrum in blocks](docs/images/audio-hi-fi-blocks.png) |
+
+**Where it stands:** this is an early version. It has been tested with simulated signals, not yet with a real radio, and names and
+defaults may still change before 1.0. If you try it with a radio, please tell in an issue how it went.
 
 | `RadioLibrary.Wpf` | Shows |
 |---|---|
@@ -25,7 +39,21 @@ dotnet run --project samples/RadioLibrary.Demo
 ```
 
 The demo has every option in an editor beside the controls, uses to start from, and a receiver to tune by mouse. Its signals are
-simulated, and it plays no sound.
+simulated, and it plays no sound. It is also ready to run in the [releases](https://github.com/fredfeldman/RadioLibrary/releases),
+for Windows with the .NET 10 Desktop Runtime.
+
+## Install
+
+The packages are not on nuget.org. Download both `.nupkg` files from the
+[releases](https://github.com/fredfeldman/RadioLibrary/releases) into a folder, and add the folder as a source:
+
+```powershell
+dotnet nuget add source D:\packages --name RadioLibrary
+dotnet add package RadioLibrary.Wpf
+```
+
+`RadioLibrary.Wpf` brings `RadioLibrary.Dsp` along. For the demodulators alone, add only `RadioLibrary.Dsp`. It uses nothing
+of Windows, but has only been tested there. Or clone this repository and refer to the projects.
 
 ## Use
 
@@ -207,6 +235,8 @@ They move with the sound and not with the clock: when no more samples come, the 
 
 ## Work on the library
 
+It takes Windows and the .NET 10 SDK, and the .NET 8 runtime for the tests on that.
+
 ```powershell
 dotnet test
 ```
@@ -216,6 +246,9 @@ To render every use in the demo to a PNG:
 ```powershell
 dotnet run --project samples/RadioLibrary.Demo -- --snapshot D:\some\folder
 ```
+
+To release: set `Version` in `Directory.Build.props`, write a chapter in `CHANGELOG.md`, and push a tag such as `v0.1.0`. GitHub
+tests it and makes a draft release to look over and publish.
 
 ## License
 

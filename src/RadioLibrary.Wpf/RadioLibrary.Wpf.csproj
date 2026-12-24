@@ -4,13 +4,14 @@
     <TargetFramework></TargetFramework>
     <TargetFrameworks>net10.0-windows;net8.0-windows</TargetFrameworks>
     <RootNamespace>RadioLibrary</RootNamespace>
-    <Version>0.1.0</Version>
     <Description>WPF controls for radio apps: RF and audio spectra and waterfalls, flat and in 3D.</Description>
+    <PackageTags>sdr;radio;wpf;spectrum;waterfall;audio;fft</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\RadioLibrary.Dsp\RadioLibrary.Dsp.csproj" />
+    <None Include="README.md" Pack="true" PackagePath="" />
     <InternalsVisibleTo Include="RadioLibrary.Wpf.Tests" />
   </ItemGroup>
 </Project>

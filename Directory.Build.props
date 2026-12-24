@@ -6,8 +6,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- One version for all. A release needs a tag with the same, and a chapter in CHANGELOG.md. -->
+    <Version>0.1.0</Version>
     <Authors>fredfeldman</Authors>
     <Copyright>Copyright (C) 2026 fredfeldman</Copyright>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/fredfeldman/RadioLibrary</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/fredfeldman/RadioLibrary</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- So that a debugger can step into the library without a symbol server -->
+    <DebugType>embedded</DebugType>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
 </Project>

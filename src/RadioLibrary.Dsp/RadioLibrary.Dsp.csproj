@@ -4,12 +4,13 @@
     <TargetFramework></TargetFramework>
     <TargetFrameworks>net10.0;net8.0</TargetFrameworks>
     <UseWPF>false</UseWPF>
-    <Version>0.1.0</Version>
-    <Description>Demodulators and spectra for radio apps: AM, FM, SSB and CW from IQ samples to sound.</Description>
+    <Description>Demodulators, spectra and a signal analyzer for radio apps: AM, FM with stereo and RDS, SSB and CW from IQ samples to sound.</Description>
+    <PackageTags>sdr;radio;dsp;iq;demodulator;fm;rds;ssb;modulation</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="" />
     <InternalsVisibleTo Include="RadioLibrary.Dsp.Tests" />
   </ItemGroup>
 </Project>

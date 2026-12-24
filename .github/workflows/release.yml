@@ -1,0 +1,46 @@
+# A tag such as v0.1.0 makes a draft release with the packages and the demo. Publishing it is done by hand.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: The tag must be the version of the packages
+        run: |
+          version=$(dotnet msbuild src/RadioLibrary.Dsp -getProperty:Version)
+          test "$TAG" = "v$version" || { echo "Tag $TAG, but version $version"; exit 1; }
+      - run: dotnet build RadioLibrary.slnx -c Release
+      - run: dotnet test RadioLibrary.slnx -c Release --no-build
+      - name: Packages and demo
+        run: |
+          dotnet pack RadioLibrary.slnx -c Release --no-build -o artifacts
+          dotnet publish samples/RadioLibrary.Demo -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o artifacts/demo
+          cp LICENSE artifacts/demo/LICENSE.txt
+          (cd artifacts/demo && 7z a "../RadioLibrary.Demo-$TAG-win-x64.zip" RadioLibrary.Demo.exe LICENSE.txt)
+          (cd artifacts && sha256sum *.nupkg *.zip | tee SHA256SUMS.txt)
+      - name: Draft release
+        run: |
+          awk -v v="${TAG#v}" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "Nothing about $TAG in CHANGELOG.md"; exit 1; }
+          gh release create "$TAG" --draft --verify-tag --title "RadioLibrary ${TAG#v}" --notes-file notes.md \
+            artifacts/*.nupkg artifacts/*.zip artifacts/SHA256SUMS.txt
