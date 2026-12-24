@@ -21,7 +21,9 @@ public sealed class Receiver
     // The channel filter: (I + jQ) with (re + j im)
     private Fir _reI = null!, _imQ = null!, _reQ = null!, _imI = null!;
     // Demodulation
-    private float _lastI, _lastQ, _deEmphasis;
+    private float _lastI, _lastQ, _deEmphasis, _deEmphasisRight;
+    private FmMultiplex? _multiplex;
+    private RdsData _rds = RdsData.None;
     private double _carrier, _carrierWeight, _pitchPhase, _envelope, _power;
     private float _gate;
     // The carrier that SAM makes: its phase, its turn per sample, and the mean strength of the signal
@@ -50,7 +52,14 @@ public sealed class Receiver
     /// <summary>In dB, the power in the filter, smoothed. A carrier of amplitude 1 is 0.</summary>
     public double SignalLevel => 10 * Math.Log10(Volatile.Read(ref _power) + 1e-30);
 
-    /// <summary>Of the last block: 2 with <see cref="DemodMode.Raw"/>, I and Q in turn, and otherwise 1.</summary>
+    /// <summary>With <see cref="DemodMode.Wfm"/>, whether the station sends in stereo.</summary>
+    public bool IsStereo { get; private set; }
+
+    /// <summary>With <see cref="DemodMode.Wfm"/>, what the station tells about itself. Read it from any thread.</summary>
+    /// <remarks>It is forgotten after a jump of 50 kHz, or 10 seconds without RDS. It needs samples at 124 kHz or more.</remarks>
+    public RdsData Rds => Volatile.Read(ref _rds);
+
+    /// <summary>Of the last block: as <see cref="ReceiverSettings.Channels"/> of its settings.</summary>
     public int Channels { get; private set; } = 1;
 
     /// <summary>With <see cref="DemodMode.Sam"/>, in Hz, how far the carrier is above the tuned frequency. Otherwise 0.</summary>
@@ -70,12 +79,13 @@ public sealed class Receiver
 
     /// <summary>Demodulates a block of any size.</summary>
     /// <param name="iq">I and Q in turn, -1 to 1.</param>
-    /// <returns>Mono sound, about -1 to 1, or I and Q in turn with <see cref="DemodMode.Raw"/>; see <see cref="Channels"/>. It is overwritten by the next call.</returns>
+    /// <returns>Sound, about -1 to 1: one channel, or two in turn. Those are left and right with <see cref="DemodMode.Wfm"/>, and I and Q with <see cref="DemodMode.Raw"/>. See <see cref="Channels"/>. It is overwritten by the next call.</returns>
     public ReadOnlySpan<float> Process(ReadOnlySpan<float> iq)
     {
         if (iq.Length % 2 != 0) throw new ArgumentException("IQ samples come in pairs.", nameof(iq));
         var s = _settings;
         if (_built is null || NeedsBuilding(_built, s)) Build(s);
+        else if (Math.Abs(s.Offset - _built.Offset) >= 50e3) _multiplex?.Reset();
         _built = s;
 
         int count = iq.Length / 2;
@@ -103,11 +113,15 @@ public sealed class Receiver
         Demodulate(s, count);
         Grow(ref _output, _resampler.MaxOutput(count));
         int made = _resampler.Process(_sound.AsSpan(0, count), _output);
-        Channels = s.Mode == DemodMode.Raw ? 2 : 1;
+        Channels = s.Channels;
+        if (s.Mode is DemodMode.Raw or DemodMode.Wfm)
+        {
+            // Also when only one is wanted, so that stereo can come and go without a click.
+            Grow(ref _outputQ, _output.Length);
+            _resamplerQ.Process(_soundQ.AsSpan(0, count), _outputQ);
+        }
         if (Channels == 1) return _output.AsSpan(0, made);
 
-        Grow(ref _outputQ, _output.Length);
-        _resamplerQ.Process(_soundQ.AsSpan(0, count), _outputQ);
         Grow(ref _pairs, 2 * made);
         for (int n = 0; n < made; n++) (_pairs[2 * n], _pairs[2 * n + 1]) = (_output[n], _outputQ[n]);
         return _pairs.AsSpan(0, 2 * made);
@@ -138,6 +152,8 @@ public sealed class Receiver
         // Lower the rate as far as the filter allows, by small steps, the cheap ones at the high rates.
         // FM sound needs room too: the discriminator makes harmonics.
         double least = Math.Max(reach * 2.5, s.Mode is DemodMode.Nfm or DemodMode.Wfm ? 2.5 * s.AudioCutoff : 8000);
+        // Up to the RDS of a broadcast station, whatever the filter.
+        if (s.Mode == DemodMode.Wfm) least = Math.Max(least, 150e3);
         var steps = new List<int>();
         int total = 1;
         for (int d = (int)Math.Min(_sampleRate / least, 1 << 20); d > 1; d--)
@@ -175,6 +191,8 @@ public sealed class Receiver
         _resampler = new(_channelRate, AudioRate, cutoff, Math.Min(top, Math.Max(cutoff * 1.25, cutoff + 300)));
         _resamplerQ = new(_channelRate, AudioRate, cutoff, Math.Min(top, Math.Max(cutoff * 1.25, cutoff + 300)));
         (_lastI, _lastQ, _deEmphasis, _carrier, _envelope, _power, _gate) = (0, 0, 0, 0, 0, 0, 0);
+        _deEmphasisRight = 0;
+        _multiplex = s.Mode == DemodMode.Wfm ? new(_channelRate) : null;
         (_loopPhase, _loopStep, _strength, CarrierOffset) = (0, 0, 0, 0);
         // So that the first sample counts whole.
         _carrierWeight = double.PositiveInfinity;
@@ -219,6 +237,7 @@ public sealed class Receiver
         double loop = 2 * Math.PI * 40 / _channelRate, loopTurn = 2 * 0.707 * loop, loopPull = loop * loop, loopLimit = 2 * Math.PI * reachHz / _channelRate;
         float gain = (float)Math.Pow(10, s.Gain / 20);
         bool isOpen = SquelchOpen;
+        _multiplex?.Begin(count);
 
         for (int n = 0; n < count; n++)
         {
@@ -230,7 +249,16 @@ public sealed class Receiver
 
             switch (s.Mode)
             {
-                case DemodMode.Nfm or DemodMode.Wfm:
+                case DemodMode.Wfm:
+                    v = MathF.Atan2(q * _lastI - i * _lastQ, i * _lastI + q * _lastQ) * discriminator;
+                    (_lastI, _lastQ) = (i, q);
+                    // Limited here and not below: the parts above the sound are still in it, and go with the resampler.
+                    var (left, right) = _multiplex!.Next(Math.Clamp(v, -1.6f, 1.6f), s.Stereo);
+                    _deEmphasis += (left - _deEmphasis) * emphasis;
+                    _deEmphasisRight += (right - _deEmphasisRight) * emphasis;
+                    (_sound[n], _soundQ[n]) = (_deEmphasis * _gate, _deEmphasisRight * _gate);
+                    continue;
+                case DemodMode.Nfm:
                     v = MathF.Atan2(q * _lastI - i * _lastQ, i * _lastI + q * _lastQ) * discriminator;
                     (_lastI, _lastQ) = (i, q);
                     _deEmphasis += (v - _deEmphasis) * emphasis;
@@ -284,6 +312,9 @@ public sealed class Receiver
         }
         Volatile.Write(ref _power, power);
         SquelchOpen = isOpen;
+        _multiplex?.End();
+        IsStereo = _multiplex?.PilotFound ?? false;
+        Volatile.Write(ref _rds, _multiplex?.Rds ?? RdsData.None);
         if (s.Mode == DemodMode.Sam) CarrierOffset = _loopStep * _channelRate / (2 * Math.PI);
     }
 }

@@ -7,7 +7,7 @@ public enum DemodMode
     Sam,
     /// <summary>Narrow FM: two-way radio, amateur VHF, weather radio.</summary>
     Nfm,
-    /// <summary>Broadcast FM, in mono.</summary>
+    /// <summary>Broadcast FM, in stereo and with RDS.</summary>
     Wfm,
     Usb,
     Lsb,
@@ -48,6 +48,12 @@ public sealed record ReceiverSettings
 
     /// <summary>In microseconds, with FM. Broadcasts have 75 in the Americas and South Korea, and 50 elsewhere. 0 is none.</summary>
     public double DeEmphasis { get; init; }
+
+    /// <summary>With WFM, gives two channels. They are the same while a station sends in mono.</summary>
+    public bool Stereo { get; init; } = true;
+
+    /// <summary>How many channels of sound come out: 2 for WFM in stereo and for RAW, otherwise 1.</summary>
+    public int Channels => Mode == DemodMode.Raw || Mode == DemodMode.Wfm && Stereo ? 2 : 1;
 
     /// <summary>In Hz.</summary>
     public double CwPitch { get; init; } = 700;

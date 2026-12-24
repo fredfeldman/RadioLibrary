@@ -11,6 +11,12 @@ public sealed class SimulatedBand
     public static IReadOnlyList<(double Hz, DemodMode Mode)> Stations { get; } =
         [(-90e3, DemodMode.Am), (-55e3, DemodMode.Nfm), (-20e3, DemodMode.Usb), (10e3, DemodMode.Cw), (35e3, DemodMode.Lsb), (75e3, DemodMode.Nfm)];
 
+    /// <summary>Without names, for the analyzer to find out.</summary>
+    public static IReadOnlyList<(double Hz, SignalKind Kind, double SymbolRate, double Shift)> Data { get; } =
+        [(-110e3, SignalKind.Ook, 300, 0), (55e3, SignalKind.Fsk2, 1200, 1200), (100e3, SignalKind.Qpsk, 2400, 0)];
+
+    // Two seconds that repeat
+    private readonly System.Numerics.Complex[][] _data = [.. Data.Select(d => SimulatedSignals.Make(d.Kind, Rate, 2, d.SymbolRate, d.Shift))];
     private readonly Random _random = new(3);
     private readonly double[] _phases = new double[Stations.Count];
     private long _sample;
@@ -44,6 +50,11 @@ public sealed class SimulatedBand
                 double c = Math.Cos(2 * Math.PI * _phases[s]), d = Math.Sin(2 * Math.PI * _phases[s]);
                 i += 0.05 * (re * c - im * d);
                 q += 0.05 * (re * d + im * c);
+            }
+            for (int d = 0; d < Data.Count; d++)
+            {
+                var z = _data[d][_sample % _data[d].Length] * System.Numerics.Complex.FromPolarCoordinates(0.03, 2 * Math.PI * (Data[d].Hz * t % 1));
+                (i, q) = (i + z.Real, q + z.Imaginary);
             }
             iq[n] = (float)(i + 0.0004 * (_random.NextDouble() + _random.NextDouble() - 1));
             iq[n + 1] = (float)(q + 0.0004 * (_random.NextDouble() + _random.NextDouble() - 1));

@@ -13,6 +13,7 @@ Components for radio apps, for .NET 10 and .NET 8. They depend on no radio.
 | `RadioLibrary.Dsp` | Does |
 |---|---|
 | `Receiver` | IQ samples to sound: AM, SAM, NFM, WFM, USB, LSB, CW, DSB, DIGU, DIGL, or RAW |
+| `SignalAnalyzer` | Tells what a signal is, and which demodulator fits |
 | `IqSpectrum` | IQ samples to levels for the RF displays |
 | `Fft` | The transform by itself |
 
@@ -82,7 +83,7 @@ receiver.Settings = receiver.Settings with { Offset = tunedHz - centerHz };
 |---|---|---|
 | `Am`, `Sam` | -5000 to 5000 | By the depth of modulation |
 | `Nfm` | -6250 to 6250 | Full at a `Deviation` of 5 kHz |
-| `Wfm` | ±100 000, mono, `DeEmphasis` 75 µs (use 50 in Europe) | Full at 75 kHz |
+| `Wfm` | ±100 000, stereo, `DeEmphasis` 75 µs (use 50 in Europe) | Full at 75 kHz |
 | `Usb`, `Lsb` | 200 to 2800, or below | Automatic |
 | `Cw` | -250 to 250, heard at `CwPitch` | Automatic |
 | `Dsb` | -3000 to 3000 | Automatic |
@@ -94,7 +95,37 @@ receiver.Settings = receiver.Settings with { Offset = tunedHz - centerHz };
 - `Squelch` is a level in dB, compared with `SignalLevel`. While it is closed the sound is silence, not nothing.
 - `Agc`, `AgcDecay` and `AgcMaxGain` set the automatic volume.
 - Sample rates may be any, also those that do not divide evenly.
-- The FM modes give mono sound: no stereo, RDS or CTCSS.
+- `Channels` is 2 for `Wfm` too, left and right in turn. While a station sends in mono, both are the same. `Stereo = false` gives one.
+
+### Broadcast FM
+
+`receiver.IsStereo` tells whether the station sends in stereo. `receiver.Rds` has what it tells about itself: `StationName`,
+`RadioText`, `ProgramId`, `ProgramTypeName()`, `Clock`, `AlternativeFrequencies` and the traffic flags. Read it at any time, from
+any thread. RDS needs samples at 124 kHz or more, and stereo at 110 kHz.
+
+With the usual filter of ±100 kHz, left and right are about 35 dB apart. ±150 kHz gives more than 40, if no neighbour is near.
+
+## What is this signal?
+
+```csharp
+SignalReport report = new SignalAnalyzer(sampleRate).Analyze(iq, offset: tunedHz - centerHz);
+// report.Kind, .Confidence, .SymbolRate, .Shift, .Bandwidth, .SignalToNoise, .Demodulator
+if (report.Settings is { } settings) receiver.Settings = settings;
+```
+
+| It knows | |
+|---|---|
+| Voice | AM, DSB, USB, LSB, NFM, WFM |
+| Keyed | Morse, OOK, or a carrier alone |
+| Tones | FSK with two tones or four, MSK and GMSK |
+| Phase | BPSK, QPSK, π/4-QPSK, 8PSK, QAM |
+
+- Give it about a second of samples, two for data below 60 symbols a second. It takes some tens of milliseconds, so do not call it on the UI thread.
+- It is reliable from about 15 dB over the noise. At 10 dB, QAM becomes `Unknown`, and four tones look like a voice on NFM.
+- `Unknown` means that there is a signal of another kind, such as OFDM. `Noise` means that there is none.
+- Parts of a signal more than 1 kHz apart count as separate signals. So AM or FM with only a high test tone on it looks like a carrier.
+- It names the modulation, not the system: DMR and P25 are both `Fsk4`.
+- For data, `Demodulator` is what to feed a decoder from: `Digu` for narrow signals, around 1500 Hz, `Nfm` for tones, and `Raw` for wide PSK. There are no data decoders here.
 
 ## Mouse and keys
 

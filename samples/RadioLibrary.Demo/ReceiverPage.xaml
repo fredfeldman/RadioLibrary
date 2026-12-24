@@ -4,6 +4,11 @@
              xmlns:radio="urn:radiolibrary:wpf">
   <DockPanel Background="#F3F4F7">
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,8">
+      <TextBlock Text="Band" VerticalAlignment="Center" />
+      <ComboBox x:Name="Band" Width="130" Margin="6,0,18,0" SelectedIndex="0" SelectionChanged="OnBand">
+        <ComboBoxItem Content="Two-way radio" />
+        <ComboBoxItem Content="FM broadcast" />
+      </ComboBox>
       <TextBlock Text="Mode" VerticalAlignment="Center" />
       <ComboBox x:Name="Modes" Width="80" Margin="6,0,18,0" SelectionChanged="OnMode" />
       <TextBlock Text="Squelch" VerticalAlignment="Center" />
@@ -11,6 +16,12 @@
       <TextBlock x:Name="Status" VerticalAlignment="Center" />
       <TextBlock Text="Click a station to tune. Drag the edges of the filter." VerticalAlignment="Center" Margin="18,0,0,0" Foreground="#667" />
     </StackPanel>
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,0,10,8">
+      <Button x:Name="Analyze" Content="What is this?" Padding="8,2" Click="OnAnalyze" />
+      <Button x:Name="Use" Content="Use it" Padding="8,2" Margin="6,0,12,0" IsEnabled="False" Click="OnUse" />
+      <TextBlock x:Name="Found" VerticalAlignment="Center" Text="Tune to a signal, and the analyzer tells what it is and how to receive it." />
+    </StackPanel>
+    <TextBlock x:Name="Programme" DockPanel.Dock="Top" Margin="10,0,10,8" FontWeight="SemiBold" Visibility="Collapsed" />
     <Grid>
       <Grid.RowDefinitions>
         <RowDefinition Height="2*" />
@@ -19,7 +30,7 @@
       </Grid.RowDefinitions>
       <radio:RfSpectrum x:Name="Spectrum" ReferenceLevel="-10" LevelRange="100" TuningStep="100" ShowMaxHold="True" MaxHoldDecay="15" />
       <radio:RfWaterfall3D Grid.Row="1" SyncWith="{Binding ElementName=Spectrum}" FrequencyAxis="None" ReferenceLevel="-15" LevelRange="85" LinesPerSecond="15" />
-      <radio:AudioSpectrum x:Name="Sound" Grid.Row="2" DisplayStyle="Filled" Bands="Full" Coloring="Solid" FrequencyScale="Linear" MinimumFrequency="1" MaximumFrequency="4000" ShowPeakFrequency="True" />
+      <radio:AudioSpectrum x:Name="Sound" Grid.Row="2" DisplayStyle="Filled" Bands="Full" Coloring="Solid" Channels="Both" FrequencyScale="Linear" MinimumFrequency="1" MaximumFrequency="4000" ShowPeakFrequency="True" />
     </Grid>
   </DockPanel>
 </UserControl>

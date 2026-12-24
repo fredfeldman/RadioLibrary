@@ -1,3 +1,4 @@
+using RadioLibrary.Dsp;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -45,6 +46,18 @@ public partial class App : Application
             window.Receiver.ShowStatus();
             Save("Receiver " + mode);
         }
+        window.Receiver.Listen(SimulatedBand.Data[1].Hz, DemodMode.Nfm);
+        window.Receiver.Receive(1.5);
+        window.Receiver.FindOut();
+        window.Receiver.ShowReport();
+        window.Receiver.ShowStatus();
+        Save("Analyzer");
+        window.Receiver.ChooseBand(true);
+        window.Receiver.Receive(5);
+        window.Receiver.FindOut();
+        window.Receiver.ShowReport();
+        window.Receiver.ShowStatus();
+        Save("Broadcast");
         window.Pages.SelectedIndex = 2;
         foreach (var preset in AudioPreset.All)
         {

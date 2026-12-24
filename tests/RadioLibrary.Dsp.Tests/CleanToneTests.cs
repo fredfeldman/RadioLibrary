@@ -17,7 +17,7 @@ public abstract class CleanToneTests
     protected static void Clean(DemodMode mode, int rate)
     {
         double offset = mode == DemodMode.Wfm && rate < 1e6 ? 0 : rate * 0.21;
-        var receiver = new Receiver(rate, 48000, ReceiverSettings.For(mode) with { Offset = offset, DeEmphasis = 0 });
+        var receiver = new Receiver(rate, 48000, ReceiverSettings.For(mode) with { Offset = offset, DeEmphasis = 0, Stereo = false });
         var sound = Receive(receiver, Transmit(mode, 1000, rate, 0.8, offset));
         // The end may come one sample of the lowered rate later, which is several of the sound.
         Assert.InRange(sound.Length, 48000 * 0.76, 48000 * 0.8 + 8);

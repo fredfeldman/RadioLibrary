@@ -158,7 +158,7 @@ public class ReceiverTests
     [Fact]
     public void De_emphasis_takes_the_highs_down()
     {
-        double Level(double tone, double microseconds) => Tone(Receive(new Receiver(240000, 48000, ReceiverSettings.For(DemodMode.Wfm) with { DeEmphasis = microseconds }),
+        double Level(double tone, double microseconds) => Tone(Receive(new Receiver(240000, 48000, ReceiverSettings.For(DemodMode.Wfm) with { DeEmphasis = microseconds, Stereo = false }),
             Transmit(DemodMode.Wfm, tone, 240000, 0.8)), 48000).Amplitude;
         // 75 µs: 1 / sqrt(1 + (2 pi f tau)^2)
         foreach (double tone in new[] { 1000.0, 5000, 10000 })
