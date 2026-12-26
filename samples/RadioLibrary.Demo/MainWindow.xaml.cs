@@ -49,6 +49,19 @@ public partial class MainWindow : Window
         }) { IsBackground = true, Name = "Simulated radio" }.Start();
     }
 
+    /// <summary>Looks back at a signal, and measures it.</summary>
+    public void ShowAnalysis()
+    {
+        _waterfall.State = WaterfallState.Stopped;
+        _waterfall.ScrollOffset = 60;
+        _waterfall.TimeZoom = 2;
+        _waterfall.ShowTimeTrace = _waterfall.ShowSpectrumTrace = true;
+        var now = _waterfall.NewestTime!.Value;
+        _waterfall.Measure(14.2155e6, 14.2205e6, now.AddSeconds(-15), now.AddSeconds(-5));
+    }
+
+    public void ShowMode(WaterfallMode mode) => _waterfall.Mode = _landscape.Mode = mode;
+
     /// <summary>Receives a number of spectra at once.</summary>
     public void Simulate(int spectra)
     {
@@ -74,8 +87,8 @@ public partial class MainWindow : Window
             SyncWith = _spectrum, FrequencyAxis = FrequencyAxisPlacement.None, Palette = _waterfall.Palette, LevelUnit = _waterfall.LevelUnit, AutoLevel = _waterfall.AutoLevel,
             ReferenceLevel = _waterfall.ReferenceLevel, LevelRange = _waterfall.LevelRange, BinAlignment = _waterfall.BinAlignment, LinesPerSecond = 12,
         };
-        Grid.SetRow(_waterfall, 2);
-        Grid.SetRow(_landscape, 2);
+        Grid.SetRow(_waterfall, 3);
+        Grid.SetRow(_landscape, 3);
         Displays.Children.Add(_landscape);
         LandscapeTab.Content = new OptionsPanel(_landscape);
         OnIn3D(this, new());
@@ -93,6 +106,7 @@ public partial class MainWindow : Window
         bool on = In3D.IsChecked == true;
         _landscape.Visibility = on ? Visibility.Visible : Visibility.Hidden;
         _waterfall.Visibility = on ? Visibility.Hidden : Visibility.Visible;
+        Bar.Waterfall = on ? _landscape : _waterfall;
     }
 
     private void OnAudioPreset(object sender, SelectionChangedEventArgs e)

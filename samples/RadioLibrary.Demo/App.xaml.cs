@@ -38,6 +38,18 @@ public partial class App : Application
             window.In3D.IsChecked = false;
             window.OnIn3D(window, new());
         }
+        window.Presets.SelectedItem = Preset.All[1];
+        window.Simulate(700);
+        window.ShowAnalysis();
+        Save("Waterfall analysis");
+        foreach (var mode in Enum.GetValues<WaterfallMode>())
+        {
+            window.Presets.SelectedItem = Preset.All[0];
+            window.Presets.SelectedItem = Preset.All[1];
+            window.Simulate(700);
+            window.ShowMode(mode);
+            Save("Waterfall " + mode);
+        }
         window.Pages.SelectedIndex = 1;
         foreach (var (hz, mode) in SimulatedBand.Stations.Take(4))
         {

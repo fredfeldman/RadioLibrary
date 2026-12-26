@@ -22,7 +22,7 @@ public enum SurfaceStyle
 /// Spectra as a landscape: frequency to the right, level upwards, and the past into the distance. The newest spectrum
 /// is at the front, on the frequency axis.
 /// </summary>
-public class RfWaterfall3D : RfDisplay
+public class RfWaterfall3D : RfHistoryDisplay
 {
     public static readonly DependencyProperty SurfaceStyleProperty = Register<RfWaterfall3D, SurfaceStyle>(nameof(SurfaceStyle), SurfaceStyle.Surface);
     [Category("Surface")] public SurfaceStyle SurfaceStyle { get => Get<SurfaceStyle>(SurfaceStyleProperty); set => SetValue(SurfaceStyleProperty, value); }
@@ -45,16 +45,9 @@ public class RfWaterfall3D : RfDisplay
     /// <summary>Also the body under the lines, with <see cref="SurfaceStyle.Lines"/>.</summary>
     [Category("Surface")] public Color FadeColor { get => Get<Color>(FadeColorProperty); set => SetValue(FadeColorProperty, value); }
 
-    public static readonly DependencyProperty DepthLinesProperty = Register<RfWaterfall3D, int>(nameof(DepthLines), 120, valid: v => v is >= 2 and <= 2000, changed: d => d.Resize());
+    public static readonly DependencyProperty DepthLinesProperty = Register<RfWaterfall3D, int>(nameof(DepthLines), 120, valid: v => v is >= 2 and <= 2000);
     /// <summary>How many spectra from front to back.</summary>
     [Category("Waterfall")] public int DepthLines { get => Get<int>(DepthLinesProperty); set => SetValue(DepthLinesProperty, value); }
-
-    public static readonly DependencyProperty LinesPerSecondProperty = Register<RfWaterfall3D, double>(nameof(LinesPerSecond), 0, Redraw.No, valid: NotNegative);
-    /// <summary>The speed. 0 makes a line of every spectrum; otherwise the spectra of a line are joined by <see cref="LineDetector"/>.</summary>
-    [Category("Waterfall")] public double LinesPerSecond { get => Get<double>(LinesPerSecondProperty); set => SetValue(LinesPerSecondProperty, value); }
-
-    public static readonly DependencyProperty LineDetectorProperty = Register<RfWaterfall3D, Detector>(nameof(LineDetector), Detector.Peak, Redraw.No);
-    [Category("Waterfall")] public Detector LineDetector { get => Get<Detector>(LineDetectorProperty); set => SetValue(LineDetectorProperty, value); }
 
     public static readonly DependencyProperty ShowTimesProperty = Register<RfWaterfall3D, bool>(nameof(ShowTimes), true);
     /// <summary>Writes ages along the left edge of the floor.</summary>
@@ -79,53 +72,28 @@ public class RfWaterfall3D : RfDisplay
     /// <summary>Lets the user change <see cref="Tilt"/> and <see cref="Skew"/> by dragging with the right button.</summary>
     [Category("Input")] public bool AllowRotate { get => Get<bool>(AllowRotateProperty); set => SetValue(AllowRotateProperty, value); }
 
-    private readonly LineJoiner _joiner = new();
-    private WaterfallLine?[] _lines = new WaterfallLine?[120];
-    private int _newest = -1, _count;
-
     private readonly Landscape _landscape = new();
-    private float[] _scratch = [];
+    private readonly Room _room = new();
 
-    public int LineCount => _count;
+    private protected override int LinesPerRow => Math.Max(1, (int)Math.Round(1 / TimeZoom));
+    private protected override int RowsInView => TimeZoom > 1 ? Math.Max(2, (int)Math.Round(DepthLines / TimeZoom)) : DepthLines;
+    private protected override double ZoomFor(int lines) => (double)DepthLines / Math.Max(2, lines);
 
-    private WaterfallLine? LineAt(int age) => age < 0 || age >= _count ? null : _lines[(_newest - age + _lines.Length) % _lines.Length];
+    /// <summary>How many rows there are to draw.</summary>
+    private int Shown => LineCount == 0 ? 0 : Math.Min(RowsInView, RowOf(LineCount - 1) + 1);
 
-    private void Resize()
-    {
-        var lines = new WaterfallLine?[DepthLines];
-        int keep = Math.Min(_count, lines.Length);
-        for (int age = 0; age < keep; age++) lines[keep - 1 - age] = LineAt(age);
-        (_lines, _count, _newest) = (lines, keep, keep - 1);
-    }
+    /// <summary>The newest line of a row, counted from the front.</summary>
+    private WaterfallLine? ShownAt(int row) => row < 0 || row >= Shown ? null : LineAt(AgesOf(row).Newest);
 
-    public override void Clear()
-    {
-        Array.Clear(_lines);
-        (_newest, _count) = (-1, 0);
-        _joiner.Reset();
-        base.Clear();
-    }
-
-    protected override void OnFrame(ReadOnlySpan<float> levels, double start, double binHz, DateTime time)
-    {
-        if (!_joiner.Add(levels, start, binHz, time, LinesPerSecond, LineDetector, out var line)) return;
-        _newest = (_newest + 1) % _lines.Length;
-        _count = Math.Min(_count + 1, _lines.Length);
-        (_lines[_newest] ??= new()).Store(line, start, binHz, time);
-    }
-
-    private Camera View => new(Tilt, Skew, BackWidth, _lines.Length);
+    private Camera View => new(Tilt, Skew, BackWidth, RowsInView);
 
     // ── Drawing ──
 
     protected override void DrawData(DrawingContext dc, Rect plot)
     {
-        if (_count == 0) return;
+        if (LineCount == 0) return;
         var look = new LandscapeLook(SurfaceStyle, Palette.ToPixels(Gamma, InvertPalette), FadeColor, Fade, LineThickness, ReferenceLevel - LevelRange, LevelRange);
-        double start = ViewStart, span = ViewSpan;
-        var (detector, interpolate, fill) = (Detector, Interpolate, BinAlignment == BinAlignment.Centered);
-        _landscape.Draw(dc, plot, PixelScale, View, look, _count,
-            (age, columns) => LineAt(age)!.Project(start, span, columns, detector, interpolate, fill, ref _scratch));
+        _landscape.Draw(dc, plot, PixelScale, View, look, Shown, (row, columns) => ProjectRow(AgesOf(row), CurrentProjection(columns.Length), columns, _room));
     }
 
     /// <summary>A frequency runs along the floor into the distance.</summary>
@@ -134,7 +102,7 @@ public class RfWaterfall3D : RfDisplay
         double part = (x - plot.Left) / plot.Width;
         if (part is < 0 or > 1) return;
         // Straight, whatever the perspective.
-        dc.DrawLine(pen, View.Floor(part, 0, plot), View.Floor(part, _lines.Length - 1, plot));
+        dc.DrawLine(pen, View.Floor(part, 0, plot), View.Floor(part, RowsInView - 1, plot));
     }
 
     private protected override void FrequencyArea(DrawingContext dc, Brush? brush, double x0, double x1, Rect plot) =>
@@ -147,9 +115,10 @@ public class RfWaterfall3D : RfDisplay
 
         // The levels stand at the front edge.
         double ridge = View.RidgeHeight(plot), step = SpectrumMath.NiceStep(LevelRange / Math.Max(1, ridge / Math.Max(24, FontSize * 2.2)));
-        for (double k = Math.Ceiling((ReferenceLevel - LevelRange) / step - 1e-9); k * step <= ReferenceLevel + step * 1e-9; k++)
+        double zero = LevelZero, top = ReferenceLevel - zero;
+        for (double k = Math.Ceiling((top - LevelRange) / step - 1e-9); k * step <= top + step * 1e-9; k++)
         {
-            double y = plot.Bottom - (k * step - ReferenceLevel + LevelRange) / LevelRange * ridge;
+            double y = plot.Bottom - (k * step - top + LevelRange) / LevelRange * ridge;
             if (y < plot.Top) break;
             var text = Text((k == 0 ? 0 : k * step).ToString("0.##", CultureInfo.InvariantCulture));
             dc.DrawText(text, new(plot.Left - 8 - text.Width, Math.Clamp(y - text.Height / 2, plot.Top, plot.Bottom - text.Height)));
@@ -159,13 +128,14 @@ public class RfWaterfall3D : RfDisplay
 
     private protected override void DrawOver(DrawingContext dc, Rect plot)
     {
-        if (!ShowTimes || _count < 2) return;
+        base.DrawOver(dc, plot);
+        if (!ShowTimes || LineCount < 2) return;
         double last = double.PositiveInfinity;
         var newest = LineAt(0)!.Time;
         foreach (double part in new[] { 0.25, 0.5, 0.75, 1 })
         {
             int age = (int)Math.Round(View.AgeAt(part));
-            if (LineAt(age) is not { } line) break;
+            if (ShownAt(age) is not { } line) break;
             double seconds = (newest - line.Time).TotalSeconds;
             var text = Text("-" + seconds.ToString(seconds < 10 ? "0.0" : "0", CultureInfo.InvariantCulture) + " s");
             var at = View.Floor(0, age, plot);
@@ -193,10 +163,10 @@ public class RfWaterfall3D : RfDisplay
     protected override string CursorDetail(Point mouse, Rect plot)
     {
         var (age, frequency) = Pick(mouse);
-        if (LineAt(age) is not { } line) return "";
+        if (age < 0 || age >= Shown || LineOf(age, frequency) is not { } line) return "";
         double seconds = (LineAt(0)!.Time - line.Time).TotalSeconds;
-        string level = line.LevelAt(frequency) is { } v ? v.ToString("0.0", CultureInfo.InvariantCulture) + " " + LevelUnit + "\n" : "";
-        return level + "-" + seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s";
+        string level = LevelText(line, frequency);
+        return (level.Length > 0 ? level + "\n" : "") + "-" + seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s";
     }
 
     private Point? _turnFrom;
@@ -248,6 +218,9 @@ public class RfWaterfall3D : RfDisplay
     private protected override void ContinueOwnDrag(Point p, Rect plot) =>
         SetCurrentValue(ReferenceLevelProperty, Math.Round(_levelReference + (p.Y - _levelY) / View.RidgeHeight(plot) * LevelRange));
 
-    private protected override void WheelAxis(double notches) =>
-        SetCurrentValue(LevelRangeProperty, Math.Clamp(Math.Round(LevelRange - notches * 5), 10, 300));
+    private protected override void WheelAxis(double notches, Point p, bool control)
+    {
+        if (control) ZoomTime(Math.Pow(1.25, notches), 0);
+        else SetCurrentValue(LevelRangeProperty, Math.Clamp(Math.Round(LevelRange - notches * 5), 10, 300));
+    }
 }

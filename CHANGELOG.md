@@ -2,6 +2,10 @@
 
 ## Next
 
+- The waterfalls can pause, stop and play the past again, and zoom in time. They can show levels above the noise, only what changes, or the difference to a reference
+- `RfWaterfall` measures the signal in a box: width, drift, bursts. It can draw the level over time and the spectrum of a line
+- `WaterfallBar` for WPF, with buttons for all that
+- `RfWaterfall3D` keeps its past, as `RfWaterfall` does. `LineCount` tells all lines kept, not only those in view
 - `TuningDial`, `SignalMeter` and `ReceiverBar` for WPF
 - `Oscilloscope`, `ConstellationDisplay` and `EyeDiagram` for WPF
 - `Receiver` has a noise blanker, noise reduction, an automatic notch and fixed ones, a low cut and an equalizer

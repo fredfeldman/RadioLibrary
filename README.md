@@ -26,6 +26,7 @@ with a FLEX-8400. A HackRF One and an SDRplay RSPdx-R2 gave their samples, but n
 | `RfSpectrum` | The level of each frequency as a trace |
 | `RfWaterfall` | Spectra as lines of colour over time |
 | `RfWaterfall3D` | The same as a landscape, with the past in the distance |
+| `WaterfallBar` | Buttons for a waterfall: live, pause, stop, review, time zoom, and tools to analyze signals |
 | `AudioSpectrum` | The spectrum of sound, as bars, blocks or a line |
 | `AudioSpectrum3D` | The same as a landscape |
 | `Oscilloscope` | Sound or IQ over the time, with a trigger |
@@ -435,12 +436,15 @@ await rotator.SetPositionAsync(azimuth, elevation);
 | Wheel | Zooms or tunes; with Ctrl the other | `WheelAction` |
 | Drag an edge of the passband | Changes `PassbandLow` or `PassbandHigh` | `AllowPassbandDrag` |
 | Drag the level axis, or wheel over it | Changes `ReferenceLevel`, or `LevelRange` | `AllowAxisDrag` |
-| Drag the time axis, or wheel over it | Looks back in the waterfall | `AllowAxisDrag` |
+| Drag the time axis, or wheel over it | Looks back in the waterfall; with Ctrl the wheel zooms the time | `AllowAxisDrag` |
+| Shift and drag in a waterfall | Draws a box and measures what is in it. Esc or a click takes it away | `MeasureOnDrag` does it without Shift |
 | Drag with the right button | Turns `RfWaterfall3D` | `AllowRotate` |
 | Drag with any button | Turns `AudioSpectrum3D` | `AllowRotate` |
 | Drag the threshold | Changes `Threshold` | `AllowThresholdDrag` |
 | ← → | Tunes; with Shift ten steps | |
-| + − Home | Zooms in, out, all the way out | |
+| + − Home | Zooms in, out, all the way out. With Ctrl in a waterfall: the time | |
+| Space, R, End | Pauses a waterfall or goes live, plays the past, goes live | |
+| ↑ ↓ Page Up Page Down | Goes back and on in a waterfall, by a line or most of the view | |
 
 On the `TuningDial`:
 
@@ -484,8 +488,8 @@ Palettes are `Classic`, `Turbo`, `Viridis`, `Inferno`, `Grayscale`, `Green` and 
 
 | For | Properties |
 |---|---|
-| Lines | `Direction`, `LinesPerSecond`, `LineDetector`, `LineHeight` |
-| Past | `HistoryLines`, `ScrollOffset`, `TimeAt(y)` |
+| Lines | `Direction`, `LinesPerSecond`, `LineDetector`, `LineHeight`, `TimeAt(y)` |
+| Analysis | `MeasureOnDrag`, `Measure(...)`, `Measurement`, `ZoomToMeasurement()`, `ShowTimeTrace`, `ShowSpectrumTrace`, `TraceBrush` |
 | Look | `Gamma`, `InvertPalette`, `EmptyColor` |
 | Axis | `TimeAxis` (age, local time, UTC or none) |
 
@@ -498,6 +502,45 @@ Zooming, retuning and changing levels or colours redraw the past too. Each line 
 | Surface | `SurfaceStyle` (surface, lines, both, bars), `LineThickness`, `Gamma`, `InvertPalette`, `Fade`, `FadeColor` |
 | Lines | `DepthLines`, `LinesPerSecond`, `LineDetector`, `ShowTimes` |
 | Camera | `Tilt`, `Skew`, `BackWidth`, `AllowRotate` |
+
+## Time and analysis in the waterfalls
+
+![A waterfall that is stopped, with a signal measured in it](docs/images/waterfall.png)
+
+```xml
+<StackPanel>
+  <radio:WaterfallBar Waterfall="{Binding ElementName=Past}" />
+  <radio:RfWaterfall x:Name="Past" Height="300" HistoryLines="10000" />
+</StackPanel>
+```
+
+Both waterfalls have these, with or without the bar:
+
+| For | Properties |
+|---|---|
+| Time | `State`, `ReviewSpeed`, `ReviewLoop`, `Step(lines)`, `ScrollOffset`, `ScrollToTime(time)`, `ViewTime`, `ShowState` |
+| Time zoom | `TimeZoom`, `ZoomTime(factor)`, `ShowTimeRange(from, to)` |
+| Past | `HistoryLines`: each line takes two bytes per bin, so 2048 lines of 4096 bins are 16 MB |
+| Analysis | `Mode`, `TakeReference()` |
+
+| `State` | |
+|---|---|
+| `Live` | Shows what comes in |
+| `Paused` | Stands still, and keeps what comes in meanwhile. Looking back pauses by itself |
+| `Stopped` | Receives nothing more, so that the past is not pushed out. Only `Live` receives again |
+| `Review` | Plays the past at `ReviewSpeed`, then goes live. Pauses of more than a second are cut short |
+
+| `Mode` | The colours tell |
+|---|---|
+| `Level` | The level |
+| `AboveNoise` | How far it is above the noise of its line: changes of gain and bursts of noise go away |
+| `Changes` | What is not usual at its frequency: steady carriers go away, and what comes and goes stands out |
+| `Difference` | The difference to a reference, such as before and after an antenna was turned |
+
+- A mode, like all else, works on the past too. Except with `Level`, `LevelRange` is how many dB of difference the colours cover: 30 to 40 shows most.
+- A `TimeZoom` of 4 makes lines four times as high, and 0.25 joins four in a row. The row shows the strongest of them, so that short bursts stay, unless `Detector` says otherwise.
+- A box tells peak, noise, middle, width, drift, and how long and how often a signal is there. `Measurement` has the numbers. It sees no more than the waterfall: `LinesPerSecond` limits how short a burst can be, and the bins how narrow a signal.
+- `IsPaused` is different: it throws away what comes in, as on all displays.
 
 ## Options of the audio displays
 

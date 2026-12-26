@@ -42,6 +42,8 @@ public abstract partial class RfDisplay : Control
     private double _dragPan, _dragCenter;
     private Point? _mouse;
 
+    private protected Point? MousePosition => _mouse;
+
     static RfDisplay()
     {
         FocusableProperty.OverrideMetadata(typeof(RfDisplay), new FrameworkPropertyMetadata(true));
@@ -111,12 +113,15 @@ public abstract partial class RfDisplay : Control
             }
             try
             {
-                if (!IsPaused) Take(frame);
+                if (!IsPaused && AcceptsFrames) Take(frame);
             }
             finally { ArrayPool<float>.Shared.Return(frame.Levels); }
         }
         InvalidateVisual();
     }
+
+    /// <summary>False throws away what comes in.</summary>
+    private protected virtual bool AcceptsFrames => true;
 
     private void Take(Frame frame)
     {
@@ -441,11 +446,12 @@ public abstract partial class RfDisplay : Control
     /// <summary>Offers a press of the left button to the display itself. True starts a drag of its own.</summary>
     private protected virtual bool BeginOwnDrag(Point p, Rect plot) => false;
     private protected virtual void ContinueOwnDrag(Point p, Rect plot) { }
+    private protected virtual void EndOwnDrag() { }
     private protected virtual Cursor? OwnCursor(Point p, Rect plot) => null;
     /// <summary>The frequency that the plot shows at a place.</summary>
     private protected virtual double FrequencyUnder(Point p) => FrequencyAt(p.X);
     /// <summary>The wheel over the left axis.</summary>
-    private protected virtual void WheelAxis(double notches) { }
+    private protected virtual void WheelAxis(double notches, Point p, bool control) { }
 
     private protected bool OverLeftAxis(Point p, Rect plot) => AllowAxisDrag && p.X < plot.Left && p.Y >= plot.Top && p.Y <= plot.Bottom;
 
@@ -551,8 +557,9 @@ public abstract partial class RfDisplay : Control
 
     internal void Release()
     {
-        bool click = _drag == Drag.Click;
+        bool click = _drag == Drag.Click, own = _drag == Drag.Own;
         _drag = Drag.None;
+        if (own) EndOwnDrag();
         if (click && !PlotArea.IsEmpty) Click(FrequencyUnder(_dragStart));
     }
 
@@ -566,6 +573,7 @@ public abstract partial class RfDisplay : Control
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         base.OnLostMouseCapture(e);
+        if (_drag == Drag.Own) EndOwnDrag();
         _drag = Drag.None;
     }
 
@@ -589,7 +597,7 @@ public abstract partial class RfDisplay : Control
         if (plot.IsEmpty) return false;
         if (OverLeftAxis(p, plot))
         {
-            WheelAxis(notches);
+            WheelAxis(notches, p, control);
             return true;
         }
         var action = WheelAction;

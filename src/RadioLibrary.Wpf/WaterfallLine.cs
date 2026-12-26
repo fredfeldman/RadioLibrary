@@ -13,6 +13,23 @@ internal sealed class WaterfallLine
     /// <summary>UTC.</summary>
     public DateTime Time { get; private set; }
 
+    /// <summary>In dB, the noise of the whole line.</summary>
+    public float Floor { get; private set; }
+
+    public int Bins => _levels.Length;
+    /// <summary>In dB.</summary>
+    public float this[int bin] => _levels[bin] * 0.01f;
+
+    /// <summary>One that stays when this one is used again.</summary>
+    public WaterfallLine Copy() => new() { _levels = [.. _levels], Start = Start, BinHz = BinHz, Time = Time, Floor = Floor };
+
+    /// <summary>The bins that a range of frequencies touches. Empty outside the line.</summary>
+    public (int From, int To) Range(double startHz, double stopHz)
+    {
+        int from = (int)Math.Clamp(Math.Floor((startHz - Start) / BinHz), 0, Bins), to = (int)Math.Clamp(Math.Ceiling((stopHz - Start) / BinHz - 1e-9), 0, Bins);
+        return (from, Math.Max(from, to));
+    }
+
     public void Store(ReadOnlySpan<float> levels, double start, double binHz, DateTime time)
     {
         // Groups of the same size, so that each kept bin still has one width.
@@ -20,7 +37,7 @@ internal sealed class WaterfallLine
         if (_levels.Length != bins) _levels = new short[bins];
         for (int i = 0; i < bins; i++)
             _levels[i] = (short)(SpectrumMath.Reduce(levels[(i * group)..Math.Min((i + 1) * group, levels.Length)], Detector.Peak) * 100);
-        (Start, BinHz, Time) = (start, binHz * group, time);
+        (Start, BinHz, Time, Floor) = (start, binHz * group, time, SpectrumMath.NoiseFloor(levels));
     }
 
     /// <summary>In dB. Null outside the line.</summary>

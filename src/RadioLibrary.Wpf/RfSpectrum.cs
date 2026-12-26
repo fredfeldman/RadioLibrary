@@ -474,6 +474,6 @@ public class RfSpectrum : RfDisplay
         else SetCurrentValue(ReferenceLevelProperty, Math.Round(_dragReference + (p.Y - _dragY) / plot.Height * LevelRange));
     }
 
-    private protected override void WheelAxis(double notches) =>
+    private protected override void WheelAxis(double notches, Point p, bool control) =>
         SetCurrentValue(LevelRangeProperty, Math.Clamp(Math.Round(LevelRange - notches * 5), 10, 300));
 }

@@ -59,13 +59,15 @@
       <Grid.RowDefinitions>
         <RowDefinition Height="2*" />
         <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
         <RowDefinition Height="3*" />
         <RowDefinition Height="2*" />
       </Grid.RowDefinitions>
       <radio:RfSpectrum x:Name="Spectrum" ReferenceLevel="-10" LevelRange="100" TuningStep="100" ShowMaxHold="True" MaxHoldDecay="15" />
       <radio:BandStrip x:Name="Strip" Grid.Row="1" SyncWith="{Binding ElementName=Spectrum}" />
-      <radio:RfWaterfall3D Grid.Row="2" SyncWith="{Binding ElementName=Spectrum}" FrequencyAxis="None" ReferenceLevel="-15" LevelRange="85" LinesPerSecond="15" />
-      <DockPanel Grid.Row="3">
+      <radio:WaterfallBar Grid.Row="2" Waterfall="{Binding ElementName=Landscape}" />
+      <radio:RfWaterfall3D x:Name="Landscape" Grid.Row="3" SyncWith="{Binding ElementName=Spectrum}" FrequencyAxis="None" ReferenceLevel="-15" LevelRange="85" LinesPerSecond="15" />
+      <DockPanel Grid.Row="4">
         <radio:Oscilloscope x:Name="Scope" DockPanel.Dock="Right" Width="320" TimeSpan="20" />
         <StackPanel x:Name="DataPart" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
           <radio:EyeDiagram x:Name="Eye" Width="260" />

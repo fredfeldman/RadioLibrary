@@ -72,10 +72,11 @@ public class Waterfall3DTests
         var w = Landscape();
         for (int i = 0; i < 11; i++) w.Push(Wpf.Tone(i));
         w.DepthLines = 4;
-        Assert.Equal(4, w.LineCount);
+        // The others are kept, to look back at.
+        Assert.Equal(11, w.LineCount);
         w.Push(Wpf.Tone(40));
         w.Render();
-        Assert.Equal(4, w.LineCount);
+        Assert.Equal(12, w.LineCount);
         Assert.Equal(40, (int)w.Pick(new(40.5, 50)).Frequency);
     });
 }
