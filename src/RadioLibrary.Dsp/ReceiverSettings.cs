@@ -31,7 +31,7 @@ public sealed record ReceiverSettings
 {
     public DemodMode Mode { get; init; } = DemodMode.Nfm;
 
-    /// <summary>In Hz, from the centre of the samples to the frequency listened to.</summary>
+    /// <summary>In Hz, from the centre of the samples to the frequency listened to. Beyond half their rate there is silence.</summary>
     public double Offset { get; init; }
 
     /// <summary>In Hz from the tuned frequency, where the filter begins: -3000 for LSB.</summary>

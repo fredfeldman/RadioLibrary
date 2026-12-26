@@ -5,7 +5,9 @@ namespace RadioLibrary.Dsp;
 /// </summary>
 /// <remarks>
 /// Give the samples from one thread. <see cref="Settings"/> may be changed from any other, and count from the next block.
-/// A new <see cref="ReceiverSettings.Offset"/>, squelch or volume leaves no click; a new filter or mode starts afresh.
+/// None of them clicks. A new mode, a new <see cref="ReceiverSettings.AudioCutoff"/>, or a filter that is much wider or narrower
+/// makes a pause of some 10 to 80 ms, the longer the narrower the filter is.
+/// Beyond the frequencies that the samples hold there is silence.
 /// </remarks>
 public sealed class Receiver
 {
@@ -18,13 +20,26 @@ public sealed class Receiver
     private double _phaseRe = 1, _phaseIm;
     private Fir[] _stagesI = [], _stagesQ = [];
     private double _channelRate;
-    // The channel filter: (I + jQ) with (re + j im)
-    private Fir _reI = null!, _imQ = null!, _reQ = null!, _imI = null!;
+    private ChannelFilter _channel = null!;
+    private (double Low, double High) _edges;
+    private int _decimation = 1;
+    // In Hz, how far from the middle a filter may go at the rate it runs at now
+    private double _reach;
+    // How far the sound is faded in: it goes to 0 before all is built anew
+    private double _level = 1;
+    // So many samples yet until the filters are full
+    private int _hold;
     // Demodulation
     private float _lastI, _lastQ, _deEmphasis, _deEmphasisRight;
     private FmMultiplex? _multiplex;
     private RdsData _rds = RdsData.None;
-    private double _carrier, _carrierWeight, _pitchPhase, _envelope, _power;
+    private double _carrier, _carrierWeight, _pitchPhase, _power;
+    // The automatic volume: the smoothed strength, its peaks in the last pieces of 10 ms, and what follows from them
+    private double[] _peaks = [];
+    private double _strengthNow, _peak, _lasting, _quick, _envelope;
+    private int _peakCount;
+    // With FM, the constant part: a station beside the tuned frequency
+    private double _middle, _middleWeight;
     private float _gate;
     // The carrier that SAM makes: its phase, its turn per sample, and the mean strength of the signal
     private double _loopPhase, _loopStep, _strength;
@@ -40,7 +55,8 @@ public sealed class Receiver
     private double[] _notched = [];
     private float[] _clean = [];
 
-    private float[] _i = [], _q = [], _a = [], _b = [], _c = [], _d = [], _sound = [], _soundQ = [], _output = [], _outputQ = [], _pairs = [];
+    private float[] _i = [], _q = [], _d = [], _sound = [], _soundQ = [], _output = [], _outputQ = [], _left = [], _right = [], _pairs = [];
+    private int _made;
 
     /// <param name="sampleRate">Of the IQ samples, in Hz. Any will do.</param>
     /// <param name="audioRate">Of the sound, in Hz. Any will do.</param>
@@ -107,9 +123,49 @@ public sealed class Receiver
     {
         if (iq.Length % 2 != 0) throw new ArgumentException("IQ samples come in pairs.", nameof(iq));
         var s = _settings;
-        if (_built is null || NeedsBuilding(_built, s)) Build(s);
-        else if (Math.Abs(s.Offset - _built.Offset) >= 50e3) _multiplex?.Reset();
+        _made = 0;
+        double fade = Math.Max(1, 0.005 * _sampleRate);
+        do
+        {
+            // What cannot change while it runs is faded out first, and begins with the gate closed.
+            bool ends = _built is not null && NeedsBuilding(_built, s);
+            if (_built is null || ends && _level <= 0)
+            {
+                Build(s);
+                (_built, _level, ends) = (s, 1, false);
+            }
+            double goal = ends ? 0 : 1, next = goal;
+            int count = iq.Length / 2;
+            if (_level != goal)
+            {
+                int needed = (int)Math.Ceiling(Math.Abs(goal - _level) * fade);
+                if (count < needed) next = _level + Math.Sign(goal - _level) * count / fade;
+                else count = needed;
+            }
+            Receive(iq[..(2 * count)], ends ? _built : s, _level, next);
+            _level = next;
+            iq = iq[(2 * count)..];
+        } while (iq.Length > 0);
+
+        Channels = _built.Channels;
+        if (Channels == 1)
+        {
+            // The end of the sound before may have had two.
+            for (int n = 0; n < _made; n++) _left[n] = (_left[n] + _right[n]) / 2;
+            return _left.AsSpan(0, _made);
+        }
+        Grow(ref _pairs, 2 * _made);
+        for (int n = 0; n < _made; n++) (_pairs[2 * n], _pairs[2 * n + 1]) = (_left[n], _right[n]);
+        return _pairs.AsSpan(0, 2 * _made);
+    }
+
+    /// <summary>Demodulates and adds to what comes out, while the volume goes from one level to another.</summary>
+    private void Receive(ReadOnlySpan<float> iq, ReceiverSettings s, double from, double to)
+    {
+        if (Math.Abs(s.Offset - _built!.Offset) >= 50e3) _multiplex?.Reset();
         _built = s;
+        var edges = Edges(s);
+        if (edges != _edges && !_channel.IsBusy) _channel.Set((_edges = edges).Low, edges.High);
 
         int count = iq.Length / 2;
         if (!double.IsNaN(s.NoiseBlanker))
@@ -129,23 +185,17 @@ public sealed class Receiver
             count = less;
         }
 
-        Grow(ref _a, count + 1); Grow(ref _b, count + 1); Grow(ref _c, count + 1); Grow(ref _d, count + 1);
-        ReadOnlySpan<float> i = _i.AsSpan(0, count), q = _q.AsSpan(0, count);
-        _reI.Process(i, _a);
-        _imQ.Process(q, _b);
-        _reQ.Process(q, _c);
-        count = _imI.Process(i, _d);
-        for (int n = 0; n < count; n++) (_i[n], _q[n]) = (_a[n] - _b[n], _c[n] + _d[n]);
+        _channel.Process(_i.AsSpan(0, count), _q.AsSpan(0, count));
 
         if (s.IsSideband) Notch(s, count);
         else _finder = null;
 
         Grow(ref _sound, count);
         Grow(ref _soundQ, count);
+        Grow(ref _d, count);
         Demodulate(s, count);
         Grow(ref _output, _resampler.MaxOutput(count));
         int made = _resampler.Process(_sound.AsSpan(0, count), _output);
-        Channels = s.Channels;
         if (s.Mode is DemodMode.Raw or DemodMode.Wfm)
         {
             // Also when only one is wanted, so that stereo can come and go without a click.
@@ -158,11 +208,26 @@ public sealed class Receiver
             _tools.Process(_output.AsSpan(0, made), s.Mode == DemodMode.Wfm ? _outputQ.AsSpan(0, made) : default, s, lowCut, !s.IsSideband);
         }
         Volatile.Write(ref _notched, _finder?.Tones ?? (s.IsSideband || s.Mode == DemodMode.Raw ? [] : _tools.Tones));
-        if (Channels == 1) return _output.AsSpan(0, made);
 
-        Grow(ref _pairs, 2 * made);
-        for (int n = 0; n < made; n++) (_pairs[2 * n], _pairs[2 * n + 1]) = (_output[n], _outputQ[n]);
-        return _pairs.AsSpan(0, 2 * made);
+        _left = Room(_left, _made + made);
+        _right = Room(_right, _made + made);
+        var second = s.Channels == 2 ? _outputQ : _output;
+        for (int n = 0; n < made; n++)
+        {
+            float level = from == 1 && to == 1 ? 1 : (float)(from + (to - from) * (n + 1) / made);
+            (_left[_made + n], _right[_made + n]) = (_output[n] * level, second[n] * level);
+        }
+        _made += made;
+    }
+
+    /// <summary>In Hz, the part of the filter that lies within what is received. Beyond it, the other end would come in again.</summary>
+    private (double Low, double High) Edges(ReceiverSettings s)
+    {
+        double end = _sampleRate / 2.0;
+        // These need the carrier, and make noise of a rest without it.
+        if (Math.Abs(s.Offset) > end && (s.Mode is DemodMode.Am or DemodMode.Sam or DemodMode.Nfm or DemodMode.Wfm)) return (0, 0);
+        double low = Math.Max(s.FilterLow, -end - s.Offset), high = Math.Min(s.FilterHigh, end - s.Offset);
+        return high - low < 1 ? (0, 0) : (low, high);
     }
 
     /// <summary>Takes tones out of the sidebands, where each lies at its frequency on one side of the carrier or on both.</summary>
@@ -193,68 +258,83 @@ public sealed class Receiver
         return array;
     }
 
-    private static bool NeedsBuilding(ReceiverSettings a, ReceiverSettings b) =>
-        a.Mode != b.Mode || a.FilterLow != b.FilterLow || a.FilterHigh != b.FilterHigh || a.AudioCutoff != b.AudioCutoff;
-
-    private void Build(ReceiverSettings s)
+    /// <summary>Whether the rate or the demodulator must change. A filter alone can change while it runs.</summary>
+    private bool NeedsBuilding(ReceiverSettings a, ReceiverSettings b)
     {
-        double rateBefore = _channelRate;
-        // The filter cannot be wider than what is received.
+        if (a.Mode != b.Mode || a.AudioCutoff != b.AudioCutoff && b.Mode != DemodMode.Raw) return true;
+        if (a.FilterLow == b.FilterLow && a.FilterHigh == b.FilterHigh) return false;
+        double reach = Reach(b);
+        // A lower rate would do for a narrow one, but it is only worth a pause if it saves much.
+        return reach > _reach || Steps(b, reach).Total >= 4 * _decimation;
+    }
+
+    /// <summary>In Hz, how far the filter goes from the tuned frequency.</summary>
+    private double Reach(ReceiverSettings s)
+    {
+        // It cannot be wider than what is received.
         double edge = _sampleRate * 0.49;
         double low = Math.Clamp(s.FilterLow, -edge, edge), high = Math.Clamp(s.FilterHigh, -edge, edge);
         if (high - low < 1) throw new InvalidOperationException($"The filter from {s.FilterLow} to {s.FilterHigh} Hz lies outside the {_sampleRate} Hz received.");
-        double reach = Math.Max(Math.Abs(low), Math.Abs(high));
+        return Math.Max(Math.Abs(low), Math.Abs(high));
+    }
 
-        // Lower the rate as far as the filter allows, by small steps, the cheap ones at the high rates.
+    /// <summary>How far the rate can be lowered, by small steps, the cheap ones at the high rates.</summary>
+    private (List<int> Parts, int Total) Steps(ReceiverSettings s, double reach)
+    {
         // FM sound needs room too: the discriminator makes harmonics.
         double least = Math.Max(reach * 2.5, s.Mode is DemodMode.Nfm or DemodMode.Wfm ? 2.5 * s.AudioCutoff : 8000);
         // Up to the RDS of a broadcast station, whatever the filter.
         if (s.Mode == DemodMode.Wfm) least = Math.Max(least, 150e3);
-        var steps = new List<int>();
-        int total = 1;
-        for (int d = (int)Math.Min(_sampleRate / least, 1 << 20); d > 1; d--)
-        {
-            if (Split(d) is not { } parts) continue;
-            (steps, total) = (parts, d);
-            break;
-        }
+        for (int d = (int)Math.Min(_sampleRate / least, 1 << 20); d > 1; d--) if (Split(d) is { } parts) return (parts, d);
+        return ([], 1);
+    }
+
+    private void Build(ReceiverSettings s)
+    {
+        double rateBefore = _channelRate, reach = Reach(s);
+        // One that is dragged wider will go on: some room saves the next pause.
+        if (_built?.Mode == s.Mode && reach > _reach) reach = Math.Min(1.5 * reach, _sampleRate * 0.49);
+        var (steps, total) = Steps(s, reach);
+        (_decimation, _channelRate) = (total, (double)_sampleRate / total);
+        // Whatever filter fits into this rate can be set later.
+        _reach = total == 1 ? double.PositiveInfinity : _channelRate / 2.5;
         var i = new List<Fir>();
         var q = new List<Fir>();
-        double rate = _sampleRate;
+        double rate = _sampleRate, seconds = 0;
         foreach (int step in steps)
         {
             double next = rate / step;
             // What folds back may land outside the channel, but not in it.
-            double stop = next - reach;
-            var taps = FirDesign.LowPass((reach + stop) / 2, stop - reach, rate);
+            double stop = next - _reach;
+            var taps = FirDesign.LowPass((_reach + stop) / 2, stop - _reach, rate);
             i.Add(new(taps, step));
             q.Add(new(taps, step));
+            seconds += taps.Length / rate;
             rate = next;
         }
-        (_stagesI, _stagesQ, _channelRate) = ([.. i], [.. q], (double)_sampleRate / total);
+        (_stagesI, _stagesQ) = ([.. i], [.. q]);
 
-        double width = high - low, middle = (low + high) / 2;
-        var shape = FirDesign.LowPass(width / 2, Math.Clamp(width * (s.Mode is DemodMode.Digu or DemodMode.Digl ? 0.05 : 0.15), 60, _channelRate / 8), _channelRate, 70);
-        float[] re = new float[shape.Length], im = new float[shape.Length];
-        for (int n = 0; n < shape.Length; n++)
-        {
-            double angle = 2 * Math.PI * middle / _channelRate * (n - shape.Length / 2);
-            (re[n], im[n]) = ((float)(shape[n] * Math.Cos(angle)), (float)(shape[n] * Math.Sin(angle)));
-        }
-        (_reI, _imQ, _reQ, _imI) = (new(re), new(im), new(re), new(im));
+        _channel = new(_channelRate, s.Mode is DemodMode.Digu or DemodMode.Digl ? 0.05 : 0.15);
+        _edges = Edges(s);
+        _channel.Set(_edges.Low, _edges.High, atOnce: true);
+        _hold = (int)Math.Ceiling(seconds * _channelRate) + _channel.Length;
 
-        double top = Math.Min(_channelRate, AudioRate) / 2, cutoff = Math.Min(s.Mode == DemodMode.Raw ? reach : s.AudioCutoff, top * 0.85);
+        double top = Math.Min(_channelRate, AudioRate) / 2, cutoff = s.Mode == DemodMode.Raw ? top * 0.85 : Math.Min(s.AudioCutoff, top * 0.85);
         _resampler = new(_channelRate, AudioRate, cutoff, Math.Min(top, Math.Max(cutoff * 1.25, cutoff + 300)));
         _resamplerQ = new(_channelRate, AudioRate, cutoff, Math.Min(top, Math.Max(cutoff * 1.25, cutoff + 300)));
-        (_lastI, _lastQ, _deEmphasis, _carrier, _envelope, _power, _gate) = (0, 0, 0, 0, 0, 0, 0);
-        _deEmphasisRight = 0;
+        (_lastI, _lastQ, _deEmphasis, _deEmphasisRight, _carrier, _middle, _gate) = (0, 0, 0, 0, 0, 0, 0);
+        if (_built?.IsSideband != true || !s.IsSideband)
+        {
+            (_strengthNow, _peak, _peakCount, _lasting, _quick, _envelope) = (double.NaN, 0, 0, 0, 0, 0);
+            _peaks = [];
+        }
         _multiplex = s.Mode == DemodMode.Wfm ? new(_channelRate) : null;
         (_loopPhase, _loopStep, _strength, CarrierOffset) = (0, 0, 0, 0);
         if (_notch is null || rateBefore != _channelRate || _built?.Mode != s.Mode) (_notch, _finder) = (new(_channelRate), null);
         if (s.Mode != DemodMode.Nfm) _subTones = null;
         else if (_subTones is null || rateBefore != _channelRate) _subTones = new(_channelRate);
         // So that the first sample counts whole.
-        _carrierWeight = double.PositiveInfinity;
+        _carrierWeight = _middleWeight = double.PositiveInfinity;
     }
 
     /// <summary>A number as small factors, largest first; null if it has a large one.</summary>
@@ -281,6 +361,38 @@ public sealed class Receiver
         (_phaseRe, _phaseIm) = (re / length, im / length);
     }
 
+    /// <summary>
+    /// The strength that the automatic volume goes by. It follows a strong signal at once. But only one that lasts longer
+    /// than a pulse rings in the filter is remembered: after a click, the volume is back as soon as the click is gone.
+    /// </summary>
+    private double Follow(double size, double attack, double quick, double decay, int piece)
+    {
+        if (double.IsNaN(_strengthNow)) _strengthNow = size;
+        _strengthNow += (size - _strengthNow) * attack;
+        _peak = Math.Max(_peak, _strengthNow);
+        // The piece before counts too, so that a low voice does not make the volume tremble.
+        double recent = Math.Max(_peak, _peaks[0]);
+        _quick = Math.Max(recent, _quick + (recent - _quick) * quick);
+        _envelope += (_lasting - _envelope) * (_lasting > _envelope ? attack : decay);
+        if (++_peakCount >= piece)
+        {
+            Array.Copy(_peaks, 0, _peaks, 1, _peaks.Length - 1);
+            (_peaks[0], _peak, _peakCount) = (_peak, 0, 0);
+            _lasting = _peaks.Min();
+        }
+        return Math.Max(_quick, _envelope);
+    }
+
+    /// <summary>Takes the constant part out of FM. It is the mean of all there is at first, then of late.</summary>
+    private float Centered(float v, double rate)
+    {
+        // Nobody listens yet: it begins with the next station.
+        if (_gate <= 0) _middleWeight = double.PositiveInfinity;
+        _middleWeight = double.IsPositiveInfinity(_middleWeight) ? 1 : Math.Max(rate, _middleWeight / (1 + _middleWeight));
+        _middle += (v - _middle) * _middleWeight;
+        return (float)(v - _middle);
+    }
+
     private double Rate(double milliseconds) => 1 - Math.Exp(-1000 / (milliseconds * _channelRate));
 
     private void Demodulate(ReceiverSettings s, int count)
@@ -289,7 +401,7 @@ public sealed class Receiver
         double open = double.IsNaN(s.Squelch) ? 0 : Math.Pow(10, s.Squelch / 10), close = open / Math.Pow(10, 0.2);
         float ramp = (float)(1 / (0.005 * _channelRate)), discriminator = (float)(_channelRate / (2 * Math.PI * s.Deviation));
         float emphasis = s.DeEmphasis <= 0 ? 1 : (float)(1 - Math.Exp(-1e6 / (s.DeEmphasis * _channelRate)));
-        double carrierRate = Rate(100), attack = Rate(2), decay = Rate(s.AgcDecay), least = 0.35 / Math.Pow(10, s.AgcMaxGain / 20);
+        double carrierRate = Rate(100), attack = Rate(2), quick = Rate(6), decay = Rate(s.AgcDecay), least = 0.35 / Math.Pow(10, s.AgcMaxGain / 20);
         double pitch = s.Mode == DemodMode.Cw ? 2 * Math.PI * s.CwPitch / _channelRate : 0;
         // A loop of 40 Hz: slow enough to leave low notes alone, fast enough to catch a carrier hundreds of Hz away.
         const double reachHz = 1000;
@@ -297,9 +409,24 @@ public sealed class Receiver
         float gain = (float)Math.Pow(10, s.Gain / 20);
         // By the tone as it was found up to the last block.
         bool isOpen = _levelOpen, meant = s.Mode != DemodMode.Nfm || s.ToneSquelch is null || s.ToneSquelch == _subTones!.Found;
+        // Beyond what is received there is nobody.
+        meant &= _edges.High > _edges.Low;
+        int piece = Math.Max(1, (int)(_channelRate / 100));
+        // 50 ms and the ringing. What is new repeats the oldest, so that a dragged filter does not change the volume.
+        int pieces = 5 + _channel.Ringing / piece, had = _peaks.Length;
+        if (pieces != had)
+        {
+            Array.Resize(ref _peaks, pieces);
+            if (had > 0 && pieces > had) Array.Fill(_peaks, _peaks[had - 1], had, pieces - had);
+        }
         _multiplex?.Begin(count);
 
-        for (int n = 0; n < count; n++)
+        int first = Math.Min(_hold, count);
+        _hold -= first;
+        _sound.AsSpan(0, first).Clear();
+        _soundQ.AsSpan(0, first).Clear();
+        _d.AsSpan(0, first).Clear();
+        for (int n = first; n < count; n++)
         {
             float i = _i[n], q = _q[n], v;
             double p = i * i + q * q;
@@ -313,7 +440,7 @@ public sealed class Receiver
                     v = MathF.Atan2(q * _lastI - i * _lastQ, i * _lastI + q * _lastQ) * discriminator;
                     (_lastI, _lastQ) = (i, q);
                     // Limited here and not below: the parts above the sound are still in it, and go with the resampler.
-                    var (left, right) = _multiplex!.Next(Math.Clamp(v, -1.6f, 1.6f), s.Stereo);
+                    var (left, right) = _multiplex!.Next(Math.Clamp(Centered(v, carrierRate), -1.6f, 1.6f), s.Stereo);
                     _deEmphasis += (left - _deEmphasis) * emphasis;
                     _deEmphasisRight += (right - _deEmphasisRight) * emphasis;
                     (_sound[n], _soundQ[n]) = (_deEmphasis * _gate, _deEmphasisRight * _gate);
@@ -323,7 +450,7 @@ public sealed class Receiver
                     (_lastI, _lastQ) = (i, q);
                     // The decoder of tones gets it as it was sent. This array is free by now.
                     _d[n] = v;
-                    _deEmphasis += (v - _deEmphasis) * emphasis;
+                    _deEmphasis += (Centered(v, carrierRate) - _deEmphasis) * emphasis;
                     v = _deEmphasis;
                     break;
                 case DemodMode.Am:
@@ -359,13 +486,9 @@ public sealed class Receiver
                         _pitchPhase += pitch;
                         if (_pitchPhase > Math.PI) _pitchPhase -= 2 * Math.PI;
                     }
-                    if (!s.Agc) v *= gain;
-                    else
-                    {
-                        double size = Math.Sqrt(p);
-                        _envelope += (size - _envelope) * (size > _envelope ? attack : decay);
-                        v *= (float)(0.35 / Math.Max(_envelope, least));
-                    }
+                    // Also while it is off, so that it knows how loud it is when it is turned on.
+                    double strength = Follow(Math.Sqrt(p), attack, quick, decay, piece);
+                    v *= s.Agc ? (float)(0.35 / Math.Max(strength, least)) : gain;
                     break;
             }
             // A sudden signal gets past the automatic volume, and noise swings FM as far as it goes. SAM without any

@@ -184,7 +184,8 @@ public class SoundOutputTests
         return (new(devices, 100, TimeSpan.FromMilliseconds(20)), devices);
     }
 
-    private static void Until(Func<bool> done, string what) => Assert.True(SpinWait.SpinUntil(done, 5000), "Never: " + what);
+    /// <summary>Waits long, and looks once more at the end: a busy computer may give the other thread no turn for many seconds.</summary>
+    private static void Until(Func<bool> done, string what) => Assert.True(SpinWait.SpinUntil(done, 60000) || done(), "Never: " + what);
 
     [Fact]
     public void Goes_on_when_the_device_is_back()

@@ -18,6 +18,13 @@
 - `RadioLibrary.Satellites`, a new package: where satellites are, their passes, Doppler shift, transponders and plans for rotators
 - The demo has a dial, a meter and sound, receives from real radios, records and plays, and controls a radio. It reads text, scans, and shows satellites
 
+Fixed in `Receiver`:
+
+- Dragging a filter crackled. To make this possible, SSB comes about 11 ms later than before
+- A short pulse silenced SSB and CW for a second or more, unless the noise blanker was on
+- FM from a station beside the tuned frequency had a constant offset in the sound
+- Tuned beyond what the samples hold, it played a station from the other end. Now there is silence
+
 The tools against noise, the tone squelch, the symbol tracker and the decoders have only been tried with simulated signals.
 
 The sound has been tried on a real device, but a real one has not been unplugged meanwhile. Stations have been received with a

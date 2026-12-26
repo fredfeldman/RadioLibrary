@@ -163,7 +163,9 @@ receiver.Settings = receiver.Settings with { Offset = tunedHz - centerHz };
 - `Raw` does not demodulate. It gives the tuned and filtered I and Q as two channels, so `Channels` is 2 and the array twice as long.
 - `Sam` follows the carrier, up to 1 kHz beside the tuned frequency, and stays clear when it fades. `CarrierOffset` tells where it is.
 - `Squelch` is a level in dB, compared with `SignalLevel`. While it is closed the sound is silence, not nothing.
-- `Agc`, `AgcDecay` and `AgcMaxGain` set the automatic volume.
+- `Agc`, `AgcDecay` and `AgcMaxGain` set the automatic volume. A short click does not turn it down for long: it remembers only what lasts longer.
+- Filters can be dragged while you listen. A new mode, a new `AudioCutoff`, or a filter that is much wider or narrower makes a short pause.
+- With an `Offset` beyond half the sample rate there is silence. Move the centre of the radio to hear what is there.
 - Sample rates may be any, also those that do not divide evenly.
 - `Channels` is 2 for `Wfm` too, left and right in turn. While a station sends in mono, both are the same. `Stereo = false` gives one.
 

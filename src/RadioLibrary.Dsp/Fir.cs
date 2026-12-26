@@ -10,7 +10,7 @@ internal static class FirDesign
     public static float[] LowPass(double cutoff, double transition, double rate, double attenuation = 80)
     {
         double beta = attenuation > 50 ? 0.1102 * (attenuation - 8.7) : 0.5842 * Math.Pow(attenuation - 21, 0.4) + 0.07886 * (attenuation - 21);
-        int half = Math.Max(2, (int)Math.Ceiling((attenuation - 7.95) / (2.285 * 2 * Math.PI * transition / rate) / 2));
+        int half = Half(transition, rate, attenuation);
         var taps = new double[2 * half + 1];
         for (int i = -half; i <= half; i++)
         {
@@ -20,6 +20,10 @@ internal static class FirDesign
         double sum = taps.Sum();
         return [.. taps.Select(v => (float)(v / sum))];
     }
+
+    /// <summary>How many samples such a filter has on either side of its middle.</summary>
+    public static int Half(double transition, double rate, double attenuation) =>
+        Math.Max(2, (int)Math.Ceiling((attenuation - 7.95) / (2.285 * 2 * Math.PI * transition / rate) / 2));
 
     /// <summary>The modified Bessel function of order zero.</summary>
     public static double Bessel(double x)
