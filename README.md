@@ -98,6 +98,8 @@ dotnet add package RadioLibrary.Wpf
 `RadioLibrary.Wpf` brings `RadioLibrary.Dsp` along. Add `RadioLibrary.Audio` for sound, `RadioLibrary.Radio` for radios and recordings, and `RadioLibrary.Satellites` for satellites. For the demodulators alone, add only `RadioLibrary.Dsp`. It uses nothing
 of Windows, but has only been tested there. Or clone this repository and refer to the projects.
 
+In C#, the namespaces are `RadioLibrary` for the WPF controls, and `RadioLibrary.Dsp`, `RadioLibrary.Audio`, `RadioLibrary.Radio` and `RadioLibrary.Satellites` for the others.
+
 ## Use
 
 With `xmlns:radio="urn:radiolibrary:wpf"`:

@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.2.0
 
 - The waterfalls can pause, stop and play the past again, and zoom in time. They can show levels above the noise, only what changes, or the difference to a reference
 - `RfWaterfall` measures the signal in a box: width, drift, bursts. It can draw the level over time and the spectrum of a line
@@ -21,6 +21,8 @@
   - Memories, also from CHIRP, a scanner, band plans, and rotators by `rotctld`
 - `RadioLibrary.Satellites`, a new package: where satellites are, their passes, Doppler shift, transponders and plans for rotators
 - The demo has a dial, a meter and sound, receives from real radios, records and plays, and controls a radio. It reads text, scans, and shows satellites
+
+Build your program again when you come from 0.1.0. Its code need not change, but some properties of the waterfalls moved to a class they share.
 
 Fixed in `Receiver`:
 

@@ -7,7 +7,7 @@
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- One version for all. A release needs a tag with the same, and a chapter in CHANGELOG.md. -->
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>fredfeldman</Authors>
     <Copyright>Copyright (C) 2026 fredfeldman</Copyright>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
