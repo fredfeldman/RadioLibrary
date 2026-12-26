@@ -39,7 +39,7 @@ public class RigctldTests
         public Fake()
         {
             _listener.Start();
-            _ = Task.Run(() =>
+            Background.Run(() =>
             {
                 try { while (true) Serve(_client = _listener.AcceptTcpClient()); }
                 catch (Exception e) when (e is SocketException or ObjectDisposedException or InvalidOperationException) { }

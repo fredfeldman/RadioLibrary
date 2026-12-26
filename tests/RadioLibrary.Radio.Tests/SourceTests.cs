@@ -18,20 +18,20 @@ public class RtlTcpTests : IDisposable
     public RtlTcpTests()
     {
         _listener.Start();
-        _ = Task.Run(() => { try { while (true) Serve(_client = _listener.AcceptTcpClient()); } catch (Exception e) when (e is SocketException or ObjectDisposedException or InvalidOperationException) { } });
+        Background.Run(() => { try { while (true) Serve(_client = _listener.AcceptTcpClient()); } catch (Exception e) when (e is SocketException or ObjectDisposedException or InvalidOperationException) { } });
     }
 
     private void Serve(TcpClient client)
     {
         var stream = client.GetStream();
         stream.Write(_greeting);
-        _ = Task.Run(() =>
+        Background.Run(() =>
         {
             var command = new byte[5];
             try { while (true) { stream.ReadExactly(command); _commands.Enqueue((command[0], BinaryPrimitives.ReadUInt32BigEndian(command.AsSpan(1)))); } }
             catch (Exception e) when (e is IOException or ObjectDisposedException) { }
         });
-        _ = Task.Run(() =>
+        Background.Run(() =>
         {
             var block = Enumerable.Range(0, 1000).Select(i => (byte)(i % 2 == 0 ? 255 : 0)).ToArray();
             try { while (true) { if (_sends) stream.Write(block); Thread.Sleep(1); } }
@@ -111,7 +111,7 @@ public class FlexTests
         public Fake()
         {
             _listener.Start();
-            _ = Task.Run(() => { try { while (true) Serve(_client = _listener.AcceptTcpClient()); } catch (Exception e) when (e is SocketException or ObjectDisposedException or InvalidOperationException or IOException) { } });
+            Background.Run(() => { try { while (true) Serve(_client = _listener.AcceptTcpClient()); } catch (Exception e) when (e is SocketException or ObjectDisposedException or InvalidOperationException or IOException) { } });
         }
 
         private void Serve(TcpClient client)

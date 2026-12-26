@@ -18,6 +18,20 @@ internal static class Wait
     }
 }
 
+internal static class Background
+{
+    /// <summary>
+    /// For the simulated radios that wait for bytes. In Task.Run they would take all threads of the pool on a computer with
+    /// few cores, and everything else would stand still for seconds.
+    /// </summary>
+    public static void Run(Action action) => new Thread(() =>
+    {
+        // The test has ended and closed the connection.
+        try { action(); }
+        catch (Exception e) when (e is IOException or System.Net.Sockets.SocketException or ObjectDisposedException or InvalidOperationException) { }
+    }) { IsBackground = true, Name = "Simulated radio" }.Start();
+}
+
 /// <summary>With a simulated IC-9700 on this computer. No real one is keyed here.</summary>
 public class Ic9700Tests : IAsyncLifetime
 {

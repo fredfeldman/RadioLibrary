@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using RadioLibrary.Tests;
 
 namespace RadioLibrary.Radio.Tests;
 
@@ -19,7 +20,7 @@ public class RotatorTests
         public Fake()
         {
             _listener.Start();
-            _ = Task.Run(() =>
+            Background.Run(() =>
             {
                 try
                 {

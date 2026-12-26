@@ -174,8 +174,10 @@ public class IqFileTests : IDisposable
         long samples = 0;
         bool stopped = false;
         player.Samples += (iq, _, _) => Interlocked.Add(ref samples, iq.Length / 2);
-        player.Stopped += _ => stopped = true;
-        var clock = Stopwatch.StartNew();
+        var clock = new Stopwatch();
+        // Measured here: the test itself may get its turn later.
+        player.Stopped += _ => { clock.Stop(); stopped = true; };
+        clock.Start();
         player.Start();
         await Wait.For(() => stopped, "end");
         Assert.Equal(48000, samples);
