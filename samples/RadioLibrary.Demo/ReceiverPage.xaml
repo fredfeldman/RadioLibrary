@@ -4,33 +4,75 @@
              xmlns:radio="urn:radiolibrary:wpf">
   <DockPanel Background="#F3F4F7">
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,8">
-      <TextBlock Text="Band" VerticalAlignment="Center" />
-      <ComboBox x:Name="Band" Width="130" Margin="6,0,18,0" SelectedIndex="0" SelectionChanged="OnBand">
-        <ComboBoxItem Content="Two-way radio" />
-        <ComboBoxItem Content="FM broadcast" />
-      </ComboBox>
-      <TextBlock Text="Mode" VerticalAlignment="Center" />
-      <ComboBox x:Name="Modes" Width="80" Margin="6,0,18,0" SelectionChanged="OnMode" />
-      <TextBlock Text="Squelch" VerticalAlignment="Center" />
-      <CheckBox x:Name="Squelch" VerticalAlignment="Center" Margin="6,0,18,0" Click="OnSquelch" />
-      <TextBlock x:Name="Status" VerticalAlignment="Center" />
-      <TextBlock Text="Click a station to tune. Drag the edges of the filter." VerticalAlignment="Center" Margin="18,0,0,0" Foreground="#667" />
+      <TextBlock Text="From" VerticalAlignment="Center" />
+      <ComboBox x:Name="Band" Width="230" Margin="6,0" SelectionChanged="OnBand" />
+      <Button x:Name="Find" Content="Find radios" Padding="8,2" Click="OnFind" />
+      <Button Content="Open recording…" Padding="8,2" Margin="6,0,18,0" Click="OnOpen" />
+      <CheckBox x:Name="SoundOn" Content="Sound" IsChecked="True" VerticalAlignment="Center" Click="OnSoundOn" />
+      <Slider x:Name="Volume" Width="110" Maximum="1" Value="0.5" VerticalAlignment="Center" Margin="6,0" ValueChanged="OnVolume" />
+      <ComboBox x:Name="Devices" Width="220" Margin="0,0,18,0" DropDownOpened="OnDevices" SelectionChanged="OnDevice" />
+      <Button x:Name="Record" Content="Record…" Padding="8,2" Margin="0,0,18,0" Click="OnRecord" />
+      <StackPanel x:Name="GainPanel" Orientation="Horizontal" Visibility="Collapsed">
+        <CheckBox x:Name="GainAuto" Content="Automatic gain" IsChecked="True" VerticalAlignment="Center" Click="OnGain" />
+        <Slider x:Name="Gain" Width="110" Maximum="50" Value="25" VerticalAlignment="Center" Margin="6,0,18,0" ValueChanged="OnGainMoved" />
+      </StackPanel>
+      <StackPanel x:Name="PlayPanel" Orientation="Horizontal" Visibility="Collapsed">
+        <CheckBox x:Name="Pause" Content="Pause" VerticalAlignment="Center" Click="OnPause" />
+        <Slider x:Name="Place" Width="200" Maximum="1" VerticalAlignment="Center" Margin="6,0,18,0" ValueChanged="OnPlace" IsMoveToPointEnabled="True" />
+      </StackPanel>
     </StackPanel>
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,0,10,8">
       <Button x:Name="Analyze" Content="What is this?" Padding="8,2" Click="OnAnalyze" />
       <Button x:Name="Use" Content="Use it" Padding="8,2" Margin="6,0,12,0" IsEnabled="False" Click="OnUse" />
       <TextBlock x:Name="Found" VerticalAlignment="Center" Text="Tune to a signal, and the analyzer tells what it is and how to receive it." />
+      <TextBlock x:Name="Status" VerticalAlignment="Center" Margin="18,0,0,0" FontWeight="SemiBold" />
     </StackPanel>
-    <TextBlock x:Name="Programme" DockPanel.Dock="Top" Margin="10,0,10,8" FontWeight="SemiBold" Visibility="Collapsed" />
+    <Border DockPanel.Dock="Top" Background="#0D0F16" UseLayoutRounding="True">
+      <DockPanel>
+        <radio:SignalMeter x:Name="Meter" DockPanel.Dock="Right" Width="330" LevelOffset="-40" Unit="SUnits" />
+        <radio:TuningDial x:Name="Dial" DockPanel.Dock="Left" Frequency="{Binding TunedFrequency, ElementName=Spectrum}" TuningStep="500" />
+        <radio:ReceiverBar x:Name="Bar" VerticalAlignment="Center" SquelchMinimum="-100" SquelchMaximum="-10" SettingsChanged="OnSettings" />
+      </DockPanel>
+    </Border>
+    <TextBlock x:Name="Programme" DockPanel.Dock="Top" Margin="10,8" FontWeight="SemiBold" Visibility="Collapsed" />
+    <DockPanel DockPanel.Dock="Right" Width="300" Margin="8,0,8,8">
+      <DockPanel DockPanel.Dock="Top" Margin="0,6,0,4">
+        <Button Content="Clear" DockPanel.Dock="Right" Padding="8,2" Click="OnClearText" />
+        <TextBox x:Name="ToneBox" DockPanel.Dock="Right" Width="54" Margin="6,0" VerticalContentAlignment="Center" LostFocus="OnDecoder" ToolTip="In Hz, where the signal is in the sound. Empty is the usual place." />
+        <ComboBox x:Name="DecoderBox" SelectionChanged="OnDecoder" />
+      </DockPanel>
+      <TextBox x:Name="TextBox" DockPanel.Dock="Top" Height="230" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" />
+      <TextBlock DockPanel.Dock="Top" Text="Memories" FontWeight="SemiBold" Margin="0,10,0,4" />
+      <UniformGrid DockPanel.Dock="Bottom" Columns="4" Margin="0,4,0,0">
+        <Button Content="Add" Click="OnAddMemory" />
+        <Button Content="Remove" Click="OnRemoveMemory" />
+        <Button Content="Open…" Click="OnOpenMemories" />
+        <Button Content="Save…" Click="OnSaveMemories" />
+      </UniformGrid>
+      <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="0,4,0,0">
+        <Button x:Name="Scan" Content="Scan" Click="OnScan" />
+        <Button x:Name="Next" Content="Next" IsEnabled="False" Click="OnNext" />
+      </UniformGrid>
+      <ListBox x:Name="MemoryList" SelectionChanged="OnMemory" />
+    </DockPanel>
     <Grid>
       <Grid.RowDefinitions>
         <RowDefinition Height="2*" />
+        <RowDefinition Height="Auto" />
         <RowDefinition Height="3*" />
         <RowDefinition Height="2*" />
       </Grid.RowDefinitions>
       <radio:RfSpectrum x:Name="Spectrum" ReferenceLevel="-10" LevelRange="100" TuningStep="100" ShowMaxHold="True" MaxHoldDecay="15" />
-      <radio:RfWaterfall3D Grid.Row="1" SyncWith="{Binding ElementName=Spectrum}" FrequencyAxis="None" ReferenceLevel="-15" LevelRange="85" LinesPerSecond="15" />
-      <radio:AudioSpectrum x:Name="Sound" Grid.Row="2" DisplayStyle="Filled" Bands="Full" Coloring="Solid" Channels="Both" FrequencyScale="Linear" MinimumFrequency="1" MaximumFrequency="4000" ShowPeakFrequency="True" />
+      <radio:BandStrip x:Name="Strip" Grid.Row="1" SyncWith="{Binding ElementName=Spectrum}" />
+      <radio:RfWaterfall3D Grid.Row="2" SyncWith="{Binding ElementName=Spectrum}" FrequencyAxis="None" ReferenceLevel="-15" LevelRange="85" LinesPerSecond="15" />
+      <DockPanel Grid.Row="3">
+        <radio:Oscilloscope x:Name="Scope" DockPanel.Dock="Right" Width="320" TimeSpan="20" />
+        <StackPanel x:Name="DataPart" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+          <radio:EyeDiagram x:Name="Eye" Width="260" />
+          <radio:ConstellationDisplay x:Name="Points" Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}" />
+        </StackPanel>
+        <radio:AudioSpectrum x:Name="Sound" DisplayStyle="Filled" Bands="Full" Coloring="Solid" Channels="Both" FrequencyScale="Linear" MinimumFrequency="1" MaximumFrequency="4000" ShowPeakFrequency="True" />
+      </DockPanel>
     </Grid>
   </DockPanel>
 </UserControl>

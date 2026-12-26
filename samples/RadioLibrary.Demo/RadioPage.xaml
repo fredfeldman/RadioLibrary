@@ -1,0 +1,49 @@
+<UserControl x:Class="RadioLibrary.Demo.RadioPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:radio="urn:radiolibrary:wpf">
+  <DockPanel Background="#F3F4F7">
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,8">
+      <TextBlock Text="Radio" VerticalAlignment="Center" />
+      <ComboBox x:Name="Kind" Width="170" Margin="6,0,18,0" SelectionChanged="OnKind">
+        <ComboBoxItem Content="rigctld (Hamlib)" />
+        <ComboBoxItem Content="Icom by USB" />
+        <ComboBoxItem Content="IC-9700 by network" />
+      </ComboBox>
+      <StackPanel x:Name="HostPanel" Orientation="Horizontal">
+        <TextBlock Text="Address" VerticalAlignment="Center" />
+        <TextBox x:Name="Host" Width="150" Margin="6,0,18,0" VerticalContentAlignment="Center" />
+      </StackPanel>
+      <StackPanel x:Name="PortPanel" Orientation="Horizontal">
+        <TextBlock Text="Port" VerticalAlignment="Center" />
+        <ComboBox x:Name="Port" Width="90" Margin="6,0,18,0" />
+        <TextBlock Text="Baud" VerticalAlignment="Center" />
+        <ComboBox x:Name="Baud" Width="80" Margin="6,0,18,0" SelectedIndex="2">
+          <ComboBoxItem Content="4800" />
+          <ComboBoxItem Content="9600" />
+          <ComboBoxItem Content="19200" />
+          <ComboBoxItem Content="115200" />
+        </ComboBox>
+      </StackPanel>
+      <StackPanel x:Name="LoginPanel" Orientation="Horizontal">
+        <TextBlock Text="User" VerticalAlignment="Center" />
+        <TextBox x:Name="User" Width="100" Margin="6,0,12,0" VerticalContentAlignment="Center" />
+        <TextBlock Text="Password" VerticalAlignment="Center" />
+        <PasswordBox x:Name="Password" Width="100" Margin="6,0,18,0" VerticalContentAlignment="Center" />
+      </StackPanel>
+      <Button x:Name="Connect" Content="Connect" Padding="12,2" Click="OnConnect" />
+      <TextBlock x:Name="Status" VerticalAlignment="Center" Margin="18,0,0,0" FontWeight="SemiBold" />
+    </StackPanel>
+    <Border DockPanel.Dock="Top" Background="#0D0F16">
+      <StackPanel x:Name="Controls" Orientation="Horizontal" IsEnabled="False">
+        <radio:TuningDial x:Name="Dial" TuningStep="500" ShowVfos="False" />
+        <TextBlock Text="Mode" Foreground="White" VerticalAlignment="Center" Margin="18,0,6,0" />
+        <ComboBox x:Name="Mode" Width="90" VerticalAlignment="Center" SelectionChanged="OnMode" />
+        <TextBlock x:Name="Transmitting" Text="TRANSMITTING" Foreground="#FF5050" FontWeight="Bold" VerticalAlignment="Center" Margin="18,0" Visibility="Hidden" />
+      </StackPanel>
+    </Border>
+    <TextBlock DockPanel.Dock="Top" Margin="10,8" TextWrapping="Wrap"
+               Text="The dial here and the knob of the radio follow each other. With the IC-9700 by network, you hear and see its sound as well. This page never transmits." />
+    <radio:AudioSpectrum x:Name="Sound" DisplayStyle="Filled" Bands="Full" Coloring="Solid" FrequencyScale="Linear" MinimumFrequency="1" MaximumFrequency="4000" />
+  </DockPanel>
+</UserControl>

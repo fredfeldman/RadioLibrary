@@ -30,6 +30,16 @@ public sealed class Receiver
     private double _loopPhase, _loopStep, _strength;
     private Resampler _resampler = null!, _resamplerQ = null!;
 
+    // Against noise
+    private readonly NoiseBlanker _blanker;
+    private readonly SoundTools _tools;
+    private NotchBank? _notch;
+    private ToneFinder? _finder;
+    private SubToneDecoder? _subTones;
+    private bool _levelOpen = true;
+    private double[] _notched = [];
+    private float[] _clean = [];
+
     private float[] _i = [], _q = [], _a = [], _b = [], _c = [], _d = [], _sound = [], _soundQ = [], _output = [], _outputQ = [], _pairs = [];
 
     /// <param name="sampleRate">Of the IQ samples, in Hz. Any will do.</param>
@@ -40,6 +50,7 @@ public sealed class Receiver
         ArgumentOutOfRangeException.ThrowIfLessThan(audioRate, 1000);
         _sampleRate = sampleRate;
         AudioRate = audioRate;
+        (_blanker, _tools) = (new(sampleRate), new(audioRate));
         _settings = Checked(settings ?? ReceiverSettings.For(DemodMode.Nfm));
     }
 
@@ -65,6 +76,12 @@ public sealed class Receiver
     /// <summary>With <see cref="DemodMode.Sam"/>, in Hz, how far the carrier is above the tuned frequency. Otherwise 0.</summary>
     public double CarrierOffset { get; private set; }
 
+    /// <summary>With <see cref="DemodMode.Nfm"/>, the CTCSS tone or DCS code that is sent now, whatever the squelch. Null if there is none.</summary>
+    public SubTone? SubTone => _subTones?.Found;
+
+    /// <summary>In Hz in the sound, what <see cref="ReceiverSettings.AutoNotch"/> takes out now. Read it from any thread.</summary>
+    public IReadOnlyList<double> NotchedTones => Volatile.Read(ref _notched);
+
     public bool SquelchOpen { get; private set; } = true;
 
     private static ReceiverSettings Checked(ReceiverSettings s)
@@ -74,6 +91,12 @@ public sealed class Receiver
         if (!double.IsFinite(s.Offset)) throw new ArgumentException("The offset must be a number.");
         if (!(s.AudioCutoff > 0) || !(s.Deviation > 0) || !(s.AgcDecay > 0) || !(s.DeEmphasis >= 0)) throw new ArgumentException("Cutoff, deviation and decay must be above 0, and de-emphasis not below it.");
         if (!double.IsFinite(s.Gain)) throw new ArgumentException("The gain must be a number.");
+        if (double.IsInfinity(s.NoiseBlanker) || s.NoiseBlanker <= 0) throw new ArgumentException("The noise blanker takes a level above 0 dB, or NaN.");
+        if (!(s.NoiseReduction is >= 0 and <= 1)) throw new ArgumentException("The noise reduction goes from 0 to 1.");
+        if (!(s.LowCut >= 0) || !double.IsFinite(s.LowCut) || !(s.NotchWidth > 0) || !double.IsFinite(s.NotchWidth)) throw new ArgumentException("The low cut must not be below 0, and the notch wider than that.");
+        if (s.Notches is null || s.Notches.Any(hz => !(hz > 0) || !double.IsFinite(hz))) throw new ArgumentException("The frequency of a notch must be above 0.");
+        if (s.Equalizer is null || s.Equalizer.Any(b => !(b.Frequency > 0) || !double.IsFinite(b.Frequency) || !(b.Octaves is > 0 and <= 10) || !(Math.Abs(b.Gain) <= 60)))
+            throw new ArgumentException("A band of the equalizer needs a frequency above 0, up to 10 octaves and up to 60 dB.");
         return s;
     }
 
@@ -89,6 +112,12 @@ public sealed class Receiver
         _built = s;
 
         int count = iq.Length / 2;
+        if (!double.IsNaN(s.NoiseBlanker))
+        {
+            Grow(ref _clean, iq.Length);
+            _blanker.Process(iq, _clean, s.NoiseBlanker);
+            iq = _clean.AsSpan(0, iq.Length);
+        }
         Grow(ref _i, count);
         Grow(ref _q, count);
         Tune(iq, s.Offset);
@@ -108,6 +137,9 @@ public sealed class Receiver
         count = _imI.Process(i, _d);
         for (int n = 0; n < count; n++) (_i[n], _q[n]) = (_a[n] - _b[n], _c[n] + _d[n]);
 
+        if (s.IsSideband) Notch(s, count);
+        else _finder = null;
+
         Grow(ref _sound, count);
         Grow(ref _soundQ, count);
         Demodulate(s, count);
@@ -120,11 +152,34 @@ public sealed class Receiver
             Grow(ref _outputQ, _output.Length);
             _resamplerQ.Process(_soundQ.AsSpan(0, count), _outputQ);
         }
+        if (s.Mode != DemodMode.Raw)
+        {
+            double lowCut = s is { Mode: DemodMode.Nfm, ToneSquelch: not null } ? Math.Max(s.LowCut, 300) : s.LowCut;
+            _tools.Process(_output.AsSpan(0, made), s.Mode == DemodMode.Wfm ? _outputQ.AsSpan(0, made) : default, s, lowCut, !s.IsSideband);
+        }
+        Volatile.Write(ref _notched, _finder?.Tones ?? (s.IsSideband || s.Mode == DemodMode.Raw ? [] : _tools.Tones));
         if (Channels == 1) return _output.AsSpan(0, made);
 
         Grow(ref _pairs, 2 * made);
         for (int n = 0; n < made; n++) (_pairs[2 * n], _pairs[2 * n + 1]) = (_output[n], _outputQ[n]);
         return _pairs.AsSpan(0, 2 * made);
+    }
+
+    /// <summary>Takes tones out of the sidebands, where each lies at its frequency on one side of the carrier or on both.</summary>
+    private void Notch(ReceiverSettings s, int count)
+    {
+        if (!s.FindsTones) _finder = null;
+        else (_finder ??= new(_channelRate)).Process(_i.AsSpan(0, count));
+        double[] tones = _finder?.Tones ?? [];
+        if (tones.Length == 0 && s.Notches.Count == 0 && _notch!.IsEmpty) return;
+        _notch!.Set([.. s.Notches.Concat(tones).SelectMany<double, double>(hz => s.Mode switch
+        {
+            DemodMode.Usb or DemodMode.Digu => [hz],
+            DemodMode.Lsb or DemodMode.Digl => [-hz],
+            DemodMode.Cw => [hz - s.CwPitch],
+            _ => [hz, -hz],
+        }).Where(hz => Math.Abs(hz) < _channelRate / 2)]);
+        _notch.Process(_i.AsSpan(0, count), _q.AsSpan(0, count), s.NotchWidth);
     }
 
     private static void Grow(ref float[] array, int count)
@@ -143,6 +198,7 @@ public sealed class Receiver
 
     private void Build(ReceiverSettings s)
     {
+        double rateBefore = _channelRate;
         // The filter cannot be wider than what is received.
         double edge = _sampleRate * 0.49;
         double low = Math.Clamp(s.FilterLow, -edge, edge), high = Math.Clamp(s.FilterHigh, -edge, edge);
@@ -194,6 +250,9 @@ public sealed class Receiver
         _deEmphasisRight = 0;
         _multiplex = s.Mode == DemodMode.Wfm ? new(_channelRate) : null;
         (_loopPhase, _loopStep, _strength, CarrierOffset) = (0, 0, 0, 0);
+        if (_notch is null || rateBefore != _channelRate || _built?.Mode != s.Mode) (_notch, _finder) = (new(_channelRate), null);
+        if (s.Mode != DemodMode.Nfm) _subTones = null;
+        else if (_subTones is null || rateBefore != _channelRate) _subTones = new(_channelRate);
         // So that the first sample counts whole.
         _carrierWeight = double.PositiveInfinity;
     }
@@ -236,7 +295,8 @@ public sealed class Receiver
         const double reachHz = 1000;
         double loop = 2 * Math.PI * 40 / _channelRate, loopTurn = 2 * 0.707 * loop, loopPull = loop * loop, loopLimit = 2 * Math.PI * reachHz / _channelRate;
         float gain = (float)Math.Pow(10, s.Gain / 20);
-        bool isOpen = SquelchOpen;
+        // By the tone as it was found up to the last block.
+        bool isOpen = _levelOpen, meant = s.Mode != DemodMode.Nfm || s.ToneSquelch is null || s.ToneSquelch == _subTones!.Found;
         _multiplex?.Begin(count);
 
         for (int n = 0; n < count; n++)
@@ -245,7 +305,7 @@ public sealed class Receiver
             double p = i * i + q * q;
             power += (p - power) * smooth;
             isOpen = power >= (isOpen ? close : open);
-            _gate = Math.Clamp(_gate + (isOpen ? ramp : -ramp), 0, 1);
+            _gate = Math.Clamp(_gate + (isOpen && meant ? ramp : -ramp), 0, 1);
 
             switch (s.Mode)
             {
@@ -261,6 +321,8 @@ public sealed class Receiver
                 case DemodMode.Nfm:
                     v = MathF.Atan2(q * _lastI - i * _lastQ, i * _lastI + q * _lastQ) * discriminator;
                     (_lastI, _lastQ) = (i, q);
+                    // The decoder of tones gets it as it was sent. This array is free by now.
+                    _d[n] = v;
                     _deEmphasis += (v - _deEmphasis) * emphasis;
                     v = _deEmphasis;
                     break;
@@ -311,7 +373,9 @@ public sealed class Receiver
             _sound[n] = Math.Clamp(v, -1.6f, 1.6f) * _gate;
         }
         Volatile.Write(ref _power, power);
-        SquelchOpen = isOpen;
+        _levelOpen = isOpen;
+        SquelchOpen = isOpen && meant;
+        _subTones?.Process(_d.AsSpan(0, count), s.Deviation);
         _multiplex?.End();
         IsStereo = _multiplex?.PilotFound ?? false;
         Volatile.Write(ref _rds, _multiplex?.Rds ?? RdsData.None);

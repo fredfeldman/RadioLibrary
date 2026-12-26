@@ -1,0 +1,64 @@
+<UserControl x:Class="RadioLibrary.ReceiverBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Bar" Background="#0D0F16" Foreground="#E6ECF5" Padding="8,6">
+  <UserControl.Resources>
+    <Style x:Key="Choice" TargetType="ToggleButton">
+      <Setter Property="Foreground" Value="{Binding Foreground, ElementName=Bar}" />
+      <Setter Property="Background" Value="{Binding ButtonBrush, ElementName=Bar}" />
+      <Setter Property="Margin" Value="0,2,4,2" />
+      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="MinWidth" Value="36" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Edge" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="3" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Edge" Property="BorderBrush" Value="{Binding AccentBrush, ElementName=Bar}" /></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Edge" Property="BorderBrush" Value="{Binding AccentBrush, ElementName=Bar}" /></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Edge" Property="Background" Value="{Binding AccentBrush, ElementName=Bar}" />
+                <Setter Property="Foreground" Value="{Binding CheckedTextBrush, ElementName=Bar}" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Label" TargetType="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,8,0" />
+      <Setter Property="Opacity" Value="0.7" />
+    </Style>
+  </UserControl.Resources>
+  <StackPanel>
+    <WrapPanel x:Name="ModeButtons" />
+    <WrapPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+        <TextBlock x:Name="Width_" Style="{StaticResource Label}" MinWidth="96" ToolTip="The width of the filter" />
+        <StackPanel x:Name="WidthButtons" Orientation="Horizontal" />
+      </StackPanel>
+      <StackPanel x:Name="AgcPart" Orientation="Horizontal" Margin="0,0,16,0">
+        <TextBlock Text="AGC" Style="{StaticResource Label}" />
+        <StackPanel x:Name="AgcButtons" Orientation="Horizontal" />
+      </StackPanel>
+      <StackPanel x:Name="SquelchPart" Orientation="Horizontal" Margin="0,0,16,0">
+        <ToggleButton x:Name="SquelchButton" Content="Squelch" Style="{StaticResource Choice}" Click="OnSquelchButton" />
+        <Slider x:Name="SquelchSlider" Width="130" VerticalAlignment="Center" SmallChange="1" LargeChange="5" IsMoveToPointEnabled="True" ValueChanged="OnSquelchSlider" />
+        <TextBlock x:Name="SquelchText" Style="{StaticResource Label}" Margin="6,0,0,0" MinWidth="48" />
+      </StackPanel>
+      <StackPanel x:Name="NoisePart" Orientation="Horizontal" Margin="0,0,16,0">
+        <ToggleButton x:Name="BlankerButton" Content="NB" ToolTip="Noise blanker: cuts out short pulses" Style="{StaticResource Choice}" Click="OnBlanker" />
+        <ToggleButton x:Name="ReductionButton" Content="NR" ToolTip="Noise reduction: turns down steady noise around a voice" Style="{StaticResource Choice}" Click="OnReduction" />
+        <ToggleButton x:Name="NotchButton" Content="Notch" ToolTip="Automatic notch: takes out whistles" Style="{StaticResource Choice}" Click="OnNotch" />
+      </StackPanel>
+      <StackPanel x:Name="TonePart" Orientation="Horizontal">
+        <TextBlock Text="Tone" Style="{StaticResource Label}" ToolTip="Silence unless this CTCSS tone or DCS code is sent" />
+        <ComboBox x:Name="ToneList" Width="92" VerticalAlignment="Center" SelectionChanged="OnTone" />
+      </StackPanel>
+    </WrapPanel>
+  </StackPanel>
+</UserControl>

@@ -1,5 +1,28 @@
 # Changes
 
+## Next
+
+- `TuningDial`, `SignalMeter` and `ReceiverBar` for WPF
+- `Oscilloscope`, `ConstellationDisplay` and `EyeDiagram` for WPF
+- `Receiver` has a noise blanker, noise reduction, an automatic notch and fixed ones, a low cut and an equalizer
+- `Receiver` finds CTCSS tones and DCS codes with NFM, and can stay silent without the right one
+- `SymbolTracker` finds the symbols of PSK and QAM
+- Decoders for Morse, RTTY, PSK31 and packet radio, and `AprsPacket` tells what APRS says
+- `BandStrip` and `SkyPlot` for WPF
+- `RadioLibrary.Audio`, a new package: `SoundOutput` plays the sound, and comes back after the device was unplugged
+- `RadioLibrary.Radio`, a new package that connects to radios:
+  - IQ samples by SoapySDR, `rtl_tcp` and from FlexRadio
+  - Recordings of IQ samples in SigMF and WAV, to write and to play
+  - Frequency, mode and PTT by `rigctld`, Icom CI-V by USB, and for the IC-9700 by the network, with its sound
+  - Memories, also from CHIRP, a scanner, band plans, and rotators by `rotctld`
+- `RadioLibrary.Satellites`, a new package: where satellites are, their passes, Doppler shift, transponders and plans for rotators
+- The demo has a dial, a meter and sound, receives from real radios, records and plays, and controls a radio. It reads text, scans, and shows satellites
+
+The tools against noise, the tone squelch, the symbol tracker and the decoders have only been tried with simulated signals.
+
+The sound has been tried on a real device, but a real one has not been unplugged meanwhile. Stations have been received with a
+FLEX-8400. A HackRF One and an SDRplay RSPdx-R2 gave their samples, but no station was heard yet. `rtl_tcp`, `rigctld`, `rotctld`, CI-V by USB and the IC-9700 have only been tried with simulated ones.
+
 ## 0.1.0
 
 The first release, for .NET 10 and .NET 8.

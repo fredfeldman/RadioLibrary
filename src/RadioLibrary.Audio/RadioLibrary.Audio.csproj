@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Apart from the others, because only this one needs NAudio. -->
+    <TargetFramework></TargetFramework>
+    <TargetFrameworks>net10.0-windows;net8.0-windows</TargetFrameworks>
+    <UseWPF>false</UseWPF>
+    <Description>Plays the sound of a receiver on a sound device of Windows, and comes back when the device was unplugged.</Description>
+    <PackageTags>sdr;radio;audio;sound;wasapi</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio.Wasapi" Version="2.3.0" />
+    <None Include="README.md" Pack="true" PackagePath="" />
+    <InternalsVisibleTo Include="RadioLibrary.Audio.Tests" />
+  </ItemGroup>
+</Project>

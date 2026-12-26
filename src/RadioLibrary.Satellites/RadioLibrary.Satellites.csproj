@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework></TargetFramework>
+    <TargetFrameworks>net10.0;net8.0</TargetFrameworks>
+    <UseWPF>false</UseWPF>
+    <Description>Satellites for radio apps: where they are, when they pass, the Doppler shift, transponders, and how to turn a rotator.</Description>
+    <PackageTags>satellite;tle;sgp4;doppler;rotator;amateur-radio;pass-prediction</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The orbits. -->
+    <PackageReference Include="SGP.NET" Version="1.4.0" />
+    <None Include="README.md" Pack="true" PackagePath="" />
+    <InternalsVisibleTo Include="RadioLibrary.Satellites.Tests" />
+  </ItemGroup>
+</Project>

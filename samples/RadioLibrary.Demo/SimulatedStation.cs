@@ -11,6 +11,9 @@ public sealed class SimulatedBand
     public static IReadOnlyList<(double Hz, DemodMode Mode)> Stations { get; } =
         [(-90e3, DemodMode.Am), (-55e3, DemodMode.Nfm), (-20e3, DemodMode.Usb), (10e3, DemodMode.Cw), (35e3, DemodMode.Lsb), (75e3, DemodMode.Nfm)];
 
+    /// <summary>In Hz, the CTCSS tone of those with FM.</summary>
+    private const double Tone = 100;
+
     /// <summary>Without names, for the analyzer to find out.</summary>
     public static IReadOnlyList<(double Hz, SignalKind Kind, double SymbolRate, double Shift)> Data { get; } =
         [(-110e3, SignalKind.Ook, 300, 0), (55e3, SignalKind.Fsk2, 1200, 1200), (100e3, SignalKind.Qpsk, 2400, 0)];
@@ -42,7 +45,7 @@ public sealed class SimulatedBand
                 switch (mode)
                 {
                     case DemodMode.Am: re = 1 + 0.8 * sound; break;
-                    case DemodMode.Nfm: (re, swing) = (1, 4000 * sound); break;
+                    case DemodMode.Nfm: (re, swing) = (1, 4000 * sound + 500 * Math.Sin(2 * Math.PI * Tone * t)); break;
                     case DemodMode.Cw: re = "101010001110111011100010101000000"[(int)(t * 12) % 33] - '0'; break;
                     default: (re, im) = (sound, mode == DemodMode.Usb ? turned : -turned); break;
                 }

@@ -52,13 +52,41 @@ public partial class App : Application
         window.Receiver.ShowReport();
         window.Receiver.ShowStatus();
         Save("Analyzer");
-        window.Receiver.ChooseBand(true);
+        foreach (int n in new[] { 1, 2 })
+        {
+            window.Receiver.Listen(SimulatedBand.Data[n].Hz, DemodMode.Nfm);
+            window.Receiver.Receive(1.5);
+            window.Receiver.FindOut();
+            window.Receiver.ShowReport();
+            window.Receiver.UseReport();
+            window.Receiver.Receive(2);
+            window.Receiver.ShowStatus();
+            Save("Data " + SimulatedBand.Data[n].Kind);
+        }
+        window.Receiver.ChooseBand(2);
+        foreach (var station in SimulatedText.Stations)
+        {
+            window.Receiver.Listen(station.Hz, station.Mode);
+            window.Receiver.Decode(station.Decoder);
+            window.Receiver.Receive(16);
+            window.Receiver.ShowStatus();
+            Save("Text " + station.Decoder.Split(',')[0]);
+        }
+        window.Receiver.Decode("No decoder");
+        window.Receiver.ChooseBand(1);
         window.Receiver.Receive(5);
         window.Receiver.FindOut();
         window.Receiver.ShowReport();
         window.Receiver.ShowStatus();
         Save("Broadcast");
         window.Pages.SelectedIndex = 2;
+        Save("Radio control");
+        window.Pages.SelectedIndex = 3;
+        window.Sky.Clock = () => new(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        window.Sky.ShowExamples();
+        window.Sky.JumpTo(40);
+        Save("Satellites");
+        window.Pages.SelectedIndex = 4;
         foreach (var preset in AudioPreset.All)
         {
             window.AudioPresets.SelectedItem = preset;

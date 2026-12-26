@@ -36,6 +36,12 @@
     <TabItem Header="Receiver" Padding="14,4">
       <local:ReceiverPage x:Name="Receiver" />
     </TabItem>
+    <TabItem Header="Radio control" Padding="14,4">
+      <local:RadioPage x:Name="Radio" />
+    </TabItem>
+    <TabItem Header="Satellites" Padding="14,4">
+      <local:SatellitePage x:Name="Sky" />
+    </TabItem>
     <TabItem Header="Audio" Padding="14,4">
       <DockPanel Background="#F3F4F7">
         <DockPanel DockPanel.Dock="Right" Width="320">

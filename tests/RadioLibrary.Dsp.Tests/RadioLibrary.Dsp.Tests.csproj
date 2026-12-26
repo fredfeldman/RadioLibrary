@@ -14,6 +14,7 @@
   <ItemGroup>
     <!-- The signals that the demo shows. -->
     <Compile Include="..\..\samples\RadioLibrary.Demo\SimulatedBroadcast.cs" Link="SimulatedBroadcast.cs" />
+    <Compile Include="..\..\samples\RadioLibrary.Demo\SimulatedModems.cs" Link="SimulatedModems.cs" />
     <Compile Include="..\..\samples\RadioLibrary.Demo\SimulatedSignals.cs" Link="SimulatedSignals.cs" />
     <Compile Include="..\..\samples\RadioLibrary.Demo\SimulatedStation.cs" Link="SimulatedStation.cs" />
     <ProjectReference Include="..\..\src\RadioLibrary.Dsp\RadioLibrary.Dsp.csproj" />

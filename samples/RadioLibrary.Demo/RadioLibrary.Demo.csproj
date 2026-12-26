@@ -4,7 +4,10 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\RadioLibrary.Audio\RadioLibrary.Audio.csproj" />
     <ProjectReference Include="..\..\src\RadioLibrary.Dsp\RadioLibrary.Dsp.csproj" />
+    <ProjectReference Include="..\..\src\RadioLibrary.Radio\RadioLibrary.Radio.csproj" />
+    <ProjectReference Include="..\..\src\RadioLibrary.Satellites\RadioLibrary.Satellites.csproj" />
     <ProjectReference Include="..\..\src\RadioLibrary.Wpf\RadioLibrary.Wpf.csproj" />
   </ItemGroup>
 </Project>

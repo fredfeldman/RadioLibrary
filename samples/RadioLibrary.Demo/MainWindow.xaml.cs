@@ -29,16 +29,22 @@ public partial class MainWindow : Window
     /// <summary>Receives on a thread of its own, as a radio does.</summary>
     public void Start()
     {
+        Receiver.AllowSound();
         var stop = new CancellationTokenSource();
         Closed += (_, _) => stop.Cancel();
         new Thread(() =>
         {
-            while (!stop.IsCancellationRequested)
+            // By the clock: the sound card wants a second of sound for every second.
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (double due = 0; !stop.IsCancellationRequested; due += 1 / FramesPerSecond)
             {
+                double early = due - clock.Elapsed.TotalSeconds;
+                if (early > 0) Thread.Sleep(TimeSpan.FromSeconds(early));
+                // After the computer was asleep there is nothing to make up for.
+                else if (early < -1) due = clock.Elapsed.TotalSeconds;
                 lock (_lock) _feed.Push(_preset.Radio.Next(_center, 1 / FramesPerSecond), _center, _preset.Radio.Span);
                 Receiver.Receive(1 / FramesPerSecond);
                 _audio.Push(_sound.Next(1 / FramesPerSecond), SimulatedAudio.Rate, 2);
-                Thread.Sleep((int)(1000 / FramesPerSecond));
             }
         }) { IsBackground = true, Name = "Simulated radio" }.Start();
     }

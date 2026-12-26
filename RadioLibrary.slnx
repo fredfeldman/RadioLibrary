@@ -1,13 +1,19 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/RadioLibrary.Audio/RadioLibrary.Audio.csproj" />
     <Project Path="src/RadioLibrary.Dsp/RadioLibrary.Dsp.csproj" />
+    <Project Path="src/RadioLibrary.Radio/RadioLibrary.Radio.csproj" />
+    <Project Path="src/RadioLibrary.Satellites/RadioLibrary.Satellites.csproj" />
     <Project Path="src/RadioLibrary.Wpf/RadioLibrary.Wpf.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/RadioLibrary.Demo/RadioLibrary.Demo.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/RadioLibrary.Audio.Tests/RadioLibrary.Audio.Tests.csproj" />
     <Project Path="tests/RadioLibrary.Dsp.Tests/RadioLibrary.Dsp.Tests.csproj" />
+    <Project Path="tests/RadioLibrary.Radio.Tests/RadioLibrary.Radio.Tests.csproj" />
+    <Project Path="tests/RadioLibrary.Satellites.Tests/RadioLibrary.Satellites.Tests.csproj" />
     <Project Path="tests/RadioLibrary.Wpf.Tests/RadioLibrary.Wpf.Tests.csproj" />
   </Folder>
 </Solution>

@@ -4,8 +4,8 @@
     <TargetFramework></TargetFramework>
     <TargetFrameworks>net10.0;net8.0</TargetFrameworks>
     <UseWPF>false</UseWPF>
-    <Description>Demodulators, spectra and a signal analyzer for radio apps: AM, FM with stereo and RDS, SSB and CW from IQ samples to sound.</Description>
-    <PackageTags>sdr;radio;dsp;iq;demodulator;fm;rds;ssb;modulation</PackageTags>
+    <Description>Demodulators, spectra and a signal analyzer for radio apps: AM, FM with stereo and RDS, SSB and CW from IQ samples to sound, and Morse, RTTY, PSK31 and APRS to text.</Description>
+    <PackageTags>sdr;radio;dsp;iq;demodulator;fm;rds;ssb;modulation;cw;rtty;psk31;aprs</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
   </PropertyGroup>

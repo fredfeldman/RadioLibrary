@@ -73,6 +73,53 @@ public sealed record ReceiverSettings
     /// <summary>In dB, the level in the filter below which there is silence. NaN is always open.</summary>
     public double Squelch { get; init; } = double.NaN;
 
+    // ── Against noise ──
+
+    /// <summary>In dB over the mean strength of all samples, from where a short pulse is cut out: 12 to 20. NaN is off.</summary>
+    /// <remarks>It works on all that is received, before the filter, and helps against sparks and electric fences.</remarks>
+    public double NoiseBlanker { get; init; } = double.NaN;
+
+    /// <summary>From 0, off, to 1: how far steady noise is turned down. 1 is 24 dB. Not for DIGU, DIGL and RAW.</summary>
+    /// <remarks>It is made for voices. It takes a steady tone for noise after a while, and delays the sound by 16 to 32 ms.</remarks>
+    public double NoiseReduction { get; init; }
+
+    /// <summary>Finds tones that stand still, such as carriers, and takes them out. Not for CW, DIGU, DIGL and RAW, where they are wanted.</summary>
+    /// <remarks>It takes about half a second. Long notes in music go too.</remarks>
+    public bool AutoNotch { get; init; }
+
+    /// <summary>In Hz in the sound, the tones to take out in any mode but RAW.</summary>
+    public IReadOnlyList<double> Notches { get; init; } = [];
+
+    /// <summary>In Hz, how much goes with each tone.</summary>
+    public double NotchWidth { get; init; } = 40;
+
+    /// <summary>In Hz, below which the sound is cut off. 0 is off. Not for RAW.</summary>
+    public double LowCut { get; init; }
+
+    /// <summary>Ranges of the sound to make louder or softer. Not for RAW.</summary>
+    public IReadOnlyList<EqBand> Equalizer { get; init; } = [];
+
+    /// <summary>With NFM, there is silence unless this tone or code is sent. What lies below 300 Hz is cut off too. Null hears all.</summary>
+    /// <remarks>It takes about half a second to open. <see cref="Squelch"/> counts as well.</remarks>
+    public SubTone? ToneSquelch { get; init; }
+
+    /// <summary>These settings, with all that belongs to the listener and not to the mode or the station taken from others.</summary>
+    /// <remarks>That is the squelch, the pitch of CW, and what is done against noise.</remarks>
+    public ReceiverSettings WithComfortOf(ReceiverSettings other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return this with
+        {
+            Squelch = other.Squelch, CwPitch = other.CwPitch, NoiseBlanker = other.NoiseBlanker, NoiseReduction = other.NoiseReduction, AutoNotch = other.AutoNotch,
+            Notches = other.Notches, NotchWidth = other.NotchWidth, LowCut = other.LowCut, Equalizer = other.Equalizer, ToneSquelch = other.ToneSquelch,
+        };
+    }
+
+    internal bool IsForData => Mode is DemodMode.Digu or DemodMode.Digl or DemodMode.Raw;
+    /// <summary>With a volume control that follows the signal: a whistle must be gone before that, or it turns the voice down.</summary>
+    internal bool IsSideband => Mode is DemodMode.Usb or DemodMode.Lsb or DemodMode.Cw or DemodMode.Dsb or DemodMode.Digu or DemodMode.Digl;
+    internal bool FindsTones => AutoNotch && !IsForData && Mode != DemodMode.Cw;
+
     /// <summary>The usual filter and sound for a mode.</summary>
     public static ReceiverSettings For(DemodMode mode) => mode switch
     {
