@@ -8,7 +8,7 @@
 - `Channelizer` splits a wide stream of IQ samples, so that a hundred receivers can run at once
 - The demo records sound, decodes from a device or a file, and watches all memories at once
 
-`SoundInput` has only been tried with simulated devices.
+`SoundInput` has been tried with a real device, but none has been unplugged meanwhile.
 
 ## 0.2.0
 
