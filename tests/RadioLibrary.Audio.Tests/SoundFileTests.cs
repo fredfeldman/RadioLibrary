@@ -197,11 +197,12 @@ public sealed class SoundFileTests : IDisposable
         Thread.Sleep(600);
         // It may come late on a busy computer, but never early.
         Assert.InRange(Interlocked.Read(ref count), 1, clock.Elapsed.TotalSeconds * 8000 + 600);
+        // Before it comes near the end, or a busy computer may let it stop there.
+        player.Loop = true;
         player.IsPaused = true;
         player.Position = TimeSpan.FromSeconds(3.5);
         player.IsPaused = false;
         Assert.True(SpinWait.SpinUntil(() => Math.Abs(Volatile.Read(ref last) - 0.3f) < 0.01, 60000));
-        player.Loop = true;
         player.Speed = 100;
         Assert.True(SpinWait.SpinUntil(() => Interlocked.Read(ref count) > 200000, 60000));
         player.Stop();
