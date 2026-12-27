@@ -38,6 +38,8 @@ public partial class App : Application
             window.In3D.IsChecked = false;
             window.OnIn3D(window, new());
         }
+        window.LeaveNoise();
+        Save("Uneven receiver as received");
         window.Presets.SelectedItem = Preset.All[1];
         window.Simulate(700);
         window.ShowAnalysis();

@@ -56,5 +56,15 @@ public sealed record Preset(string Name, double Center, SimulatedRadio Radio, Ac
             s.ShowMaxHold = true; s.MaxHoldDecay = 20; s.DragAction = w.DragAction = DragAction.None;
             w.ReferenceLevel = -20; w.LevelRange = 60; w.LineHeight = 2; w.TimeAxis = TimeAxisMode.None;
         }),
+
+        // A receiver whose filters show: turn FlattenNoise off to see them.
+        new("Uneven receiver", 145e6, new(145e6, 2.4e6, 4096, -100,
+        [
+            new(-800e3, 12e3, -70), new(-350e3, 12e3, -78, 0.6), new(-60e3, 200e3, -82), new(420e3, 12e3, -60, 0.7), new(900e3, 25e3, -72),
+        ], x => 5 * x + 4 * Math.Cos(x * 5) - 22 * Math.Pow(Math.Max(0, Math.Abs(x) - 0.85) / 0.15, 2)), (s, w) =>
+        {
+            s.ReferenceLevel = -40; s.LevelRange = 90; s.Averaging = AveragingMode.Log; s.AverageCount = 6; s.FlattenNoise = true; s.ShowNoiseFloor = true; s.PeakLabelCount = 4;
+            w.ReferenceLevel = -60; w.LevelRange = 60;
+        }),
     ];
 }

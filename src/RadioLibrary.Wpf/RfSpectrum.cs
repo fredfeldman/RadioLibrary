@@ -36,6 +36,14 @@ public class RfSpectrum : RfDisplay
     /// <summary>Under the trace, with <see cref="TraceStyle.Filled"/>.</summary>
     [Category("Trace")] public Brush? FillBrush { get => Get<Brush?>(FillBrushProperty); set => SetValue(FillBrushProperty, value); }
 
+    public static readonly DependencyProperty FlattenNoiseProperty = Register<RfSpectrum, bool>(nameof(FlattenNoise), false, changed: d => d.StartNoiseShape());
+    /// <summary>
+    /// Draws the noise level where the receiver makes it uneven, by moving the trace up and down. This is for the look only:
+    /// <see cref="Trace"/>, the noise floor, the readout and the labels of peaks keep the levels as received, so that they can
+    /// differ from what the level axis says beside the trace. The threshold belongs to the levels as received too.
+    /// </summary>
+    [Category("Trace")] public bool FlattenNoise { get => Get<bool>(FlattenNoiseProperty); set => SetValue(FlattenNoiseProperty, value); }
+
     // ── Averaging and hold ──
 
     public static readonly DependencyProperty AveragingProperty = Register<RfSpectrum, AveragingMode>(nameof(Averaging), AveragingMode.None, Redraw.No, changed: d => d._average = []);
@@ -98,6 +106,17 @@ public class RfSpectrum : RfDisplay
     private double _start, _binHz;
     private DateTime _time;
     private float[] _columns = [], _maxColumns = [], _minColumns = [];
+    private readonly NoiseShape _noise = new();
+
+    // Begins with the trace there is, so that it works for a picture that stands still.
+    private void StartNoiseShape()
+    {
+        _noise.Reset();
+        if (FlattenNoise) _noise.Add(_trace, 0);
+    }
+
+    /// <summary>In dB, how much lower the trace is drawn at a frequency than it was received.</summary>
+    private float Lowered(double hz) => FlattenNoise && _binHz > 0 ? _noise.At((hz - _start) / _binHz) : 0;
 
     /// <summary>The trace as shown, after averaging: dB per bin. Empty before the first spectrum.</summary>
     public ReadOnlySpan<float> Trace => _trace;
@@ -116,6 +135,7 @@ public class RfSpectrum : RfDisplay
     {
         _trace = [];
         _average = [];
+        _noise.Reset();
         ClearHold();
         base.Clear();
     }
@@ -133,6 +153,8 @@ public class RfSpectrum : RfDisplay
         double seconds = Math.Max(0, (time - _time).TotalSeconds);
         (_start, _binHz, _time) = (start, binHz, time);
         Average(levels);
+        // By place in the span, not by frequency: tuning does not move the filters of a receiver.
+        if (FlattenNoise) _noise.Add(_trace, seconds);
 
         if (ShowMaxHold)
         {
@@ -199,10 +221,14 @@ public class RfSpectrum : RfDisplay
         }
     }
 
+    private double ColumnFrequency(int x) => ViewStart + (x + 0.5) * ViewSpan / _columns.Length;
+
     private float[] Columns(float[] bins, ref float[] columns, int count)
     {
         if (columns.Length != count) columns = new float[count];
         SpectrumMath.Project(bins, _start, _binHz, ViewStart, ViewSpan, columns, Detector, Interpolate, BinAlignment == BinAlignment.Centered);
+        if (FlattenNoise)
+            for (int x = 0; x < count; x++) columns[x] -= Lowered(ColumnFrequency(x));
         return columns;
     }
 
@@ -430,7 +456,7 @@ public class RfSpectrum : RfDisplay
         var used = new List<Rect>();
         foreach (var (hz, level) in FindPeaks(PeakLabelCount, 24 * ViewSpan / plot.Width))
         {
-            double x = PositionOf(hz), y = ColumnY(level, plot);
+            double x = PositionOf(hz), y = ColumnY(level - Lowered(hz), plot);
             var text = Text($"{FormatFrequency(hz)}\n{Level(level)}");
             text.TextAlignment = TextAlignment.Center;
             double w = text.Width, left = Math.Clamp(x - w / 2, plot.Left + 2, Math.Max(plot.Left + 2, plot.Right - w - 2));
@@ -447,7 +473,7 @@ public class RfSpectrum : RfDisplay
     protected override string CursorDetail(Point mouse, Rect plot)
     {
         int column = (int)((mouse.X - plot.Left) * PixelScale);
-        string trace = _trace.Length > 0 && column >= 0 && column < _columns.Length && !float.IsNegativeInfinity(_columns[column]) ? Level(_columns[column]) : "";
+        string trace = _trace.Length > 0 && column >= 0 && column < _columns.Length && !float.IsNegativeInfinity(_columns[column]) ? Level(_columns[column] + Lowered(ColumnFrequency(column))) : "";
         return trace;
     }
 

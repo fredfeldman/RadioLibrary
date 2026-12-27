@@ -1,5 +1,9 @@
 # Changes
 
+## Next
+
+- `RfSpectrum.FlattenNoise` draws uneven noise level, for the look only
+
 ## 0.2.0
 
 - The waterfalls can pause, stop and play the past again, and zoom in time. They can show levels above the noise, only what changes, or the difference to a reference

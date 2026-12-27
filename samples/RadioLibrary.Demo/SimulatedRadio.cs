@@ -6,8 +6,9 @@ namespace RadioLibrary.Demo;
 /// <param name="Wobble">In Hz, how far speech or music moves it.</param>
 public sealed record Signal(double Offset, double Width, double Level, double Duty = 1, double Wobble = 0);
 
+/// <param name="shape">In dB, how uneven the receiver makes it, from -1 at the lower end of the span to 1.</param>
 /// <summary>Makes spectra of a band with noise and a few signals.</summary>
-public sealed class SimulatedRadio(double bandCenter, double span, int bins, double noise, IReadOnlyList<Signal> signals)
+public sealed class SimulatedRadio(double bandCenter, double span, int bins, double noise, IReadOnlyList<Signal> signals, Func<double, double>? shape = null)
 {
     private readonly Random _random = new(1);
     private readonly float[] _power = new float[bins];
@@ -37,7 +38,7 @@ public sealed class SimulatedRadio(double bandCenter, double span, int bins, dou
         double floor = Math.Pow(10, noise / 10);
         // Noise power of one FFT follows the exponential distribution, and so does a wide modulated signal.
         for (int i = 0; i < bins; i++)
-            levels[i] = (float)(10 * Math.Log10((floor + _power[i]) * -Math.Log(1 - _random.NextDouble()) + 1e-20));
+            levels[i] = (float)(10 * Math.Log10((floor + _power[i]) * -Math.Log(1 - _random.NextDouble()) + 1e-20) + (shape?.Invoke(2.0 * i / bins - 1) ?? 0));
         return levels;
     }
 }

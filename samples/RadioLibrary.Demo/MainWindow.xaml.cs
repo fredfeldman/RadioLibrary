@@ -49,6 +49,9 @@ public partial class MainWindow : Window
         }) { IsBackground = true, Name = "Simulated radio" }.Start();
     }
 
+    /// <summary>Shows the noise as it is received.</summary>
+    public void LeaveNoise() => _spectrum.FlattenNoise = false;
+
     /// <summary>Looks back at a signal, and measures it.</summary>
     public void ShowAnalysis()
     {

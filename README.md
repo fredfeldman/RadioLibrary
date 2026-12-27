@@ -481,10 +481,12 @@ Palettes are `Classic`, `Turbo`, `Viridis`, `Inferno`, `Grayscale`, `Green` and 
 
 | For | Properties |
 |---|---|
-| Trace | `TraceStyle` (line, filled, bars, dots), `TraceColoring` (solid or by level), `TraceBrush`, `FillBrush`, `TraceThickness`, `BarWidth` |
+| Trace | `TraceStyle` (line, filled, bars, dots), `TraceColoring` (solid or by level), `TraceBrush`, `FillBrush`, `TraceThickness`, `BarWidth`, `FlattenNoise` |
 | Averaging and hold | `Averaging` (log or power), `AverageCount`, `ShowMaxHold`, `MaxHoldDecay`, `ShowMinHold`, `ClearHold()` |
 | Measuring | `PeakLabelCount`, `PeakMinimum`, `ShowNoiseFloor`, `Threshold` |
 | Axis | `LevelStep` |
+
+`FlattenNoise` draws the noise level where the filters of a receiver make it uneven. It is for the look only: `Trace`, `NoiseFloor`, the readout at the mouse, peak labels and `Threshold` keep the levels as received, so they can differ from the level axis beside the trace. Signals up to about an eighth of the span stay; something wider can be taken for noise.
 
 ## Options of RfWaterfall
 
