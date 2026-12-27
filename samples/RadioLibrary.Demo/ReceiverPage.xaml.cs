@@ -38,6 +38,10 @@ public partial class ReceiverPage : UserControl
         Devices.ItemsSource = new[] { WindowsDefault };
         Devices.SelectedIndex = 0;
         SetVolume();
+        _listing = true;
+        Ears.ItemsSource = new[] { FromReceiver, FromFile };
+        Ears.SelectedIndex = 0;
+        _listing = false;
         Dial.ActiveVfoChanged += (_, _) => OnVfo();
         // Asked for here, so that the thread of the samples need not wait for this one.
         _ = Followers;
@@ -75,6 +79,8 @@ public partial class ReceiverPage : UserControl
         Dispatcher.ShutdownStarted += (_, _) =>
         {
             StopRecording();
+            StopSoundRecording();
+            CloseEars();
             _source?.Dispose();
             _output.Dispose();
         };
@@ -171,10 +177,15 @@ public partial class ReceiverPage : UserControl
         }
         var receiver = _receiver;
         var sound = receiver.Process(iq);
-        Sound.Push(sound, receiver.AudioRate, receiver.Channels);
-        Scope.Push(sound, receiver.AudioRate, receiver.Channels);
-        _output.Write(sound, receiver.AudioRate, receiver.Channels);
-        Read(sound, receiver.AudioRate, receiver.Channels);
+        WriteSound(sound, receiver);
+        if (!_elsewhere)
+        {
+            Sound.Push(sound, receiver.AudioRate, receiver.Channels);
+            Scope.Push(sound, receiver.AudioRate, receiver.Channels);
+            _output.Write(sound, receiver.AudioRate, receiver.Channels);
+            Read(sound, receiver.AudioRate, receiver.Channels);
+        }
+        WatchThem(iq, center, rate);
         if (_data is not { } data) return;
         // A receiver of its own: what is heard may be anything.
         sound = data.Receiver.Process(iq);
@@ -220,6 +231,7 @@ public partial class ReceiverPage : UserControl
         lock (_last) _last.Clear();
         ShowData(null);
         StopScanning();
+        WatchAll(false);
         (_report, Use.IsEnabled, Found.Text) = (null, false, "Tune to a signal, and the analyzer tells what it is and how to receive it.");
         if (rate != _rate)
         {
@@ -332,7 +344,8 @@ public partial class ReceiverPage : UserControl
     internal void ShowStatus()
     {
         ShowPlace();
-        Status.Text = _problem + RecordingText() + (_scanner is { IsRunning: true, IsStopped: false } ? "Scanning   " : "") + DecoderText() + (_receiver.SquelchOpen ? "" : "Squelched   ") + (_receiver.IsStereo ? "Stereo   " : "")
+        ShowWatch();
+        Status.Text = _problem + RecordingText() + SoundText() + (_scanner is { IsRunning: true, IsStopped: false } ? "Scanning   " : "") + DecoderText() + (_receiver.SquelchOpen ? "" : "Squelched   ") + (_receiver.IsStereo ? "Stereo   " : "")
             + (_receiver.SubTone is { } tone ? $"Tone {tone}   " : "") + (_receiver.NotchedTones is { Count: > 0 } notched ? $"Notched {string.Join(", ", notched.Select(hz => $"{hz:0}"))} Hz   " : "")
             + (_output is { State: SoundState.Waiting, Error: var error } ? $"No sound: {error}   " : "");
         Meter.Level = _receiver.SignalLevel;

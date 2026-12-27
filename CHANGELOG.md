@@ -3,6 +3,12 @@
 ## Next
 
 - `RfSpectrum.FlattenNoise` draws uneven noise level, for the look only
+- `SoundRecorder` writes sound to WAV, all of it or only with open squelch, and `SoundPlayer` plays it
+- `SoundInput` takes sound from a sound card, a radio by USB or a virtual cable, so that the decoders work without an SDR
+- `Channelizer` splits a wide stream of IQ samples, so that a hundred receivers can run at once
+- The demo records sound, decodes from a device or a file, and watches all memories at once
+
+`SoundInput` has only been tried with simulated devices.
 
 ## 0.2.0
 

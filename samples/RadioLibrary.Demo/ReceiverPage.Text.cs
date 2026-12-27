@@ -45,7 +45,7 @@ public partial class ReceiverPage
     {
         if (DecoderBox.SelectedItem is not string name) return;
         double? tone = double.TryParse(ToneBox.Text, out double hz) && hz is >= 300 and <= 4000 ? hz : null;
-        _reader = MakeReader(name, _receiver.AudioRate, tone);
+        _reader = MakeReader(name, _elsewhere ? _elsewhereRate : _receiver.AudioRate, tone);
         if (TextBox.Text.Length > 0 && !TextBox.Text.EndsWith('\n')) TextBox.AppendText("\n");
         ShowStatus();
     }
@@ -115,6 +115,7 @@ public partial class ReceiverPage
         MemoryList.ItemsSource = memories.ToArray();
         _listing = false;
         StopScanning();
+        WatchAll(false);
     }
 
     private void OnMemory(object sender, SelectionChangedEventArgs e)

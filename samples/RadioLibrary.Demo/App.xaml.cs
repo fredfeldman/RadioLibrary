@@ -60,6 +60,13 @@ public partial class App : Application
             window.Receiver.ShowStatus();
             Save("Receiver " + mode);
         }
+        window.Receiver.SetSquelch(-60);
+        window.Receiver.WatchAll(true);
+        window.Receiver.Receive(2.5);
+        window.Receiver.ShowStatus();
+        Save("Receiver watching");
+        window.Receiver.WatchAll(false);
+        window.Receiver.SetSquelch(double.NaN);
         window.Receiver.Listen(SimulatedBand.Data[1].Hz, DemodMode.Nfm);
         window.Receiver.Receive(1.5);
         window.Receiver.FindOut();

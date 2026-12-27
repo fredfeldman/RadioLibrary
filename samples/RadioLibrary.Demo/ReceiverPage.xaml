@@ -11,7 +11,9 @@
       <CheckBox x:Name="SoundOn" Content="Sound" IsChecked="True" VerticalAlignment="Center" Click="OnSoundOn" />
       <Slider x:Name="Volume" Width="110" Maximum="1" Value="0.5" VerticalAlignment="Center" Margin="6,0" ValueChanged="OnVolume" />
       <ComboBox x:Name="Devices" Width="220" Margin="0,0,18,0" DropDownOpened="OnDevices" SelectionChanged="OnDevice" />
-      <Button x:Name="Record" Content="Record…" Padding="8,2" Margin="0,0,18,0" Click="OnRecord" />
+      <Button x:Name="Record" Content="Record…" Padding="8,2" Margin="0,0,6,0" Click="OnRecord" />
+      <Button x:Name="RecordSound" Content="Record sound…" Padding="8,2" Margin="0,0,6,0" Click="OnRecordSound" />
+      <CheckBox x:Name="OnlyOpen" Content="Only with open squelch" VerticalAlignment="Center" Margin="0,0,18,0" Click="OnOnlyOpen" />
       <StackPanel x:Name="GainPanel" Orientation="Horizontal" Visibility="Collapsed">
         <CheckBox x:Name="GainAuto" Content="Automatic gain" IsChecked="True" VerticalAlignment="Center" Click="OnGain" />
         <Slider x:Name="Gain" Width="110" Maximum="50" Value="25" VerticalAlignment="Center" Margin="6,0,18,0" ValueChanged="OnGainMoved" />
@@ -36,6 +38,7 @@
     </Border>
     <TextBlock x:Name="Programme" DockPanel.Dock="Top" Margin="10,8" FontWeight="SemiBold" Visibility="Collapsed" />
     <DockPanel DockPanel.Dock="Right" Width="300" Margin="8,0,8,8">
+      <ComboBox x:Name="Ears" DockPanel.Dock="Top" Margin="0,6,0,0" DropDownOpened="OnEars" SelectionChanged="OnEar" ToolTip="What the decoder and the displays of sound get" />
       <DockPanel DockPanel.Dock="Top" Margin="0,6,0,4">
         <Button Content="Clear" DockPanel.Dock="Right" Padding="8,2" Click="OnClearText" />
         <TextBox x:Name="ToneBox" DockPanel.Dock="Right" Width="54" Margin="6,0" VerticalContentAlignment="Center" LostFocus="OnDecoder" ToolTip="In Hz, where the signal is in the sound. Empty is the usual place." />
@@ -49,6 +52,8 @@
         <Button Content="Open…" Click="OnOpenMemories" />
         <Button Content="Save…" Click="OnSaveMemories" />
       </UniformGrid>
+      <TextBlock x:Name="Heard" DockPanel.Dock="Bottom" TextWrapping="Wrap" Margin="0,4,0,0" />
+      <CheckBox x:Name="WatchBox" DockPanel.Dock="Bottom" Content="Watch all at once" Margin="0,6,0,0" Click="OnWatch" />
       <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="0,4,0,0">
         <Button x:Name="Scan" Content="Scan" Click="OnScan" />
         <Button x:Name="Next" Content="Next" IsEnabled="False" Click="OnNext" />

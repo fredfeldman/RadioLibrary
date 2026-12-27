@@ -46,11 +46,14 @@ with a FLEX-8400. A HackRF One and an SDRplay RSPdx-R2 gave their samples, but n
 | `CwDecoder`, `RttyDecoder`, `Psk31Decoder` | Sound to text: Morse, radio teletype and PSK31 |
 | `PacketDecoder`, `AprsPacket` | Packet radio from sound, and what APRS says: positions, objects, messages, weather |
 | `IqSpectrum` | IQ samples to levels for the RF displays |
+| `Channelizer` | Splits a wide stream of IQ samples, so that many receivers can run at once |
 | `Fft` | The transform by itself |
 
 | `RadioLibrary.Audio` | Does |
 |---|---|
 | `SoundOutput` | Plays the sound on a device of Windows, and waits for the device when it is unplugged |
+| `SoundInput` | Takes sound from a sound card, the USB port of a radio or a virtual cable, for the decoders and displays |
+| `SoundRecorder`, `SoundPlayer` | Write sound to WAV, all or only with open squelch, and play it |
 
 | `RadioLibrary.Radio` | Does |
 |---|---|
@@ -237,6 +240,34 @@ output.DeviceId = SoundOutput.Devices()[1].Id;                  // null follows 
 - `Write` never waits. The clocks of a radio and a sound card differ a little, and it makes up for that. But the sound must come in real time: too little breaks off (`Gaps`), too much is thrown away.
 - Dispose it at the end.
 
+Sound can come from elsewhere too. With a transceiver at the sound card or by USB, the decoders need no SDR:
+
+```csharp
+var input = new SoundInput { DeviceId = SoundInput.Devices()[0].Id, Channel = SoundChannel.Left };
+var cw = new CwDecoder(input.SampleRate);
+input.Samples += (sound, sampleRate, channels) => Tell(cw.Process(sound));      // on a thread of the device
+input.Start();
+```
+
+- It gives one channel, unless `Channel` is `Both`. Some radios have their second receiver on the right.
+- `Level` is for a meter. At 0 dB the sound is cut off already: turn down the radio or the input in Windows until the peaks stay below -10 dB or so.
+- `State` and `Error` tell when the device is not there, as with `SoundOutput`. Windows must allow the program to use the microphone, also for a radio.
+
+### Recording sound
+
+```csharp
+using var recorder = new SoundRecorder(@"D:\sound\evening.wav", receiver.AudioRate);
+recorder.Write(sound, receiver.Channels, receiver.SquelchOpen);     // leave the last one out to write all
+
+using var player = new SoundPlayer(@"D:\sound\evening.wav");
+player.Samples += output.Write;                                     // or a decoder, with Speed = 0 as fast as it can
+player.Start();
+```
+
+- While the squelch is closed, nothing is written but a `Tail` of half a second, so that calls stay apart. The file does not tell when each call was.
+- The file can be played while it is written, and may be larger than 4 GB. `Clipped` counts what was too loud for 16 bits.
+- `SoundPlayer` takes WAV files of other programs too, but no compressed ones.
+
 ### Broadcast FM
 
 `receiver.IsStereo` tells whether the station sends in stereo. `receiver.Rds` has what it tells about itself: `StationName`,
@@ -244,6 +275,22 @@ output.DeviceId = SoundOutput.Devices()[1].Id;                  // null follows 
 any thread. RDS needs samples at 124 kHz or more, and stereo at 110 kHz.
 
 With the usual filter of ±100 kHz, left and right are about 35 dB apart. ±150 kHz gives more than 40, if no neighbour is near.
+
+### Many at once
+
+```csharp
+var channelizer = new Channelizer(2_400_000, 16_000);               // the sample rate, and how wide the widest signal is
+var stations = offsets.Select(hz => (Channel: channelizer.Add(hz), Receiver: new Receiver(channelizer.ChannelRate, 8000))).ToArray();
+
+channelizer.Process(iq);                                            // once for all
+foreach (var (channel, receiver) in stations)
+    receiver.Process(channel.Samples);                              // the signal is at 0 Hz, so Offset stays 0
+```
+
+- Each receiver by itself would take all the samples. At 2.4 million a second, that is some 4 % of a core for each. With the channelizer, 100 receivers for NFM took a third of a core together, and at 10 million a second about one. With one or two receivers it saves nothing.
+- The receivers can run on several cores: use `Parallel.ForEach` in place of `foreach`.
+- `Offset` of a channel can change at any time. `Channelizer` must be given all blocks, and by one thread.
+- Within the bandwidth, other signals are 75 dB down or more. Do not tune the receivers beyond it.
 
 ## Real radios
 

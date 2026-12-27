@@ -4,7 +4,7 @@
     <TargetFramework></TargetFramework>
     <TargetFrameworks>net10.0-windows;net8.0-windows</TargetFrameworks>
     <UseWPF>false</UseWPF>
-    <Description>Plays the sound of a receiver on a sound device of Windows, and comes back when the device was unplugged.</Description>
+    <Description>Sound for radio apps on Windows: plays that of a receiver, takes that of a sound card or a radio by USB, comes back when the device was unplugged, and records to WAV.</Description>
     <PackageTags>sdr;radio;audio;sound;wasapi</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>

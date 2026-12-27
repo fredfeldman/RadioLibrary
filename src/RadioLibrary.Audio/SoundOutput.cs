@@ -5,7 +5,10 @@ public enum SoundState
     Stopped,
     /// <summary>There is no device, or it cannot be opened. It is tried again every second.</summary>
     Waiting,
+    /// <summary>With <see cref="SoundOutput"/>.</summary>
     Playing,
+    /// <summary>With <see cref="SoundInput"/>.</summary>
+    Listening,
 }
 
 /// <summary>
@@ -17,57 +20,50 @@ public enum SoundState
 /// </remarks>
 public sealed class SoundOutput : IDisposable
 {
-    private readonly ISoundDevices _devices;
+    private readonly DeviceKeeper _keeper;
     private readonly int _latency;
-    private readonly TimeSpan _interval;
     private readonly object _lock = new();
-    private readonly AutoResetEvent _wake = new(false);
-    private Thread? _thread;
-    private bool _started, _disposed;
 
-    // Guarded by the lock: what is wanted.
-    private string? _deviceId;
+    // Guarded by the lock.
     private int _rate = 48000;
     private SoundBuffer _buffer;
     private double _volume = 1;
     private bool _muted;
 
-    // Only on the thread: what there is.
-    private IDisposable? _playing;
-    private string? _playingId;
-    private SoundBuffer? _playingBuffer;
-    private volatile object? _failed;
-
     /// <param name="latency">In milliseconds, how much sound waits to be played. Less breaks off more easily.</param>
-    public SoundOutput(int latency = 120) : this(new WindowsDevices(), latency, TimeSpan.FromSeconds(1)) { }
+    public SoundOutput(int latency = 120) : this(new WindowsDevices(NAudio.CoreAudioApi.DataFlow.Render), latency, TimeSpan.FromSeconds(1)) { }
 
     internal SoundOutput(ISoundDevices devices, int latency, TimeSpan interval)
     {
         if (latency is < 20 or > 5000) throw new ArgumentOutOfRangeException(nameof(latency), "20 to 5000 ms.");
-        (_devices, _latency, _interval) = (devices, latency, interval);
+        _latency = latency;
         _buffer = NewBuffer();
+        _keeper = new("Sound output", devices, interval, SoundState.Playing, (id, setup, failed) =>
+        {
+            var (rate, buffer) = (Sink)setup;
+            buffer.Clear();
+            return devices.Play(id, rate, buffer, failed);
+        }, () => StateChanged?.Invoke(this, EventArgs.Empty)) { Setup = new Sink(_rate, _buffer) };
     }
 
+    private sealed record Sink(int Rate, SoundBuffer Buffer);
+
     /// <summary>The devices that are plugged in.</summary>
-    public static IReadOnlyList<SoundDevice> Devices() => new WindowsDevices().List();
+    public static IReadOnlyList<SoundDevice> Devices() => new WindowsDevices(NAudio.CoreAudioApi.DataFlow.Render).List();
 
     /// <summary><see cref="State"/>, <see cref="Error"/> or the device has changed. Comes on another thread.</summary>
     public event EventHandler? StateChanged;
 
-    public SoundState State { get; private set; }
+    public SoundState State => _keeper.State;
 
     /// <summary>Why it is <see cref="SoundState.Waiting"/>, or null.</summary>
-    public string? Error { get; private set; }
+    public string? Error => _keeper.Error;
 
     /// <summary>The device it plays on now, or null.</summary>
-    public string? PlayingOn { get; private set; }
+    public string? PlayingOn => _keeper.OpenId;
 
     /// <summary>From <see cref="Devices"/>. Null follows the default device of Windows. It never plays on another than the one asked for.</summary>
-    public string? DeviceId
-    {
-        get { lock (_lock) return _deviceId; }
-        set { lock (_lock) _deviceId = string.IsNullOrEmpty(value) ? null : value; _wake.Set(); }
-    }
+    public string? DeviceId { get => _keeper.DeviceId; set => _keeper.DeviceId = value; }
 
     /// <summary>From 0 to 1. It sounds more even if a slider gives its square.</summary>
     public double Volume
@@ -97,27 +93,13 @@ public sealed class SoundOutput : IDisposable
     private SoundBuffer NewBuffer() => new((int)((long)_rate * _latency / 1000)) { Volume = _muted ? 0 : (float)_volume };
 
     /// <summary>Begins to play. The device is opened on another thread.</summary>
-    public void Start()
-    {
-        lock (_lock)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_started) return;
-            _started = true;
-            if (_thread is null)
-            {
-                _thread = new(Run) { IsBackground = true, Name = "Sound output" };
-                _thread.Start();
-            }
-        }
-        _wake.Set();
-    }
+    public void Start() => _keeper.Start(this);
 
     /// <summary>Lets go of the device. What is written meanwhile is not kept.</summary>
     public void Stop()
     {
-        lock (_lock) { _started = false; _buffer.Clear(); }
-        _wake.Set();
+        _keeper.Stop();
+        lock (_lock) _buffer.Clear();
     }
 
     /// <summary>Plays sound after what was written before. It never waits: what is too much is thrown away.</summary>
@@ -129,106 +111,17 @@ public sealed class SoundOutput : IDisposable
         if (channels is < 1 or > 32) throw new ArgumentOutOfRangeException(nameof(channels));
         lock (_lock)
         {
-            if (!_started) return;
+            if (!_keeper.IsStarted) return;
             if (sampleRate != _rate)
             {
                 _rate = sampleRate;
                 _buffer = NewBuffer();
-                _wake.Set();
+                _keeper.Setup = new Sink(_rate, _buffer);
             }
             // Without a device nobody reads. Old sound must not come out later.
-            if (State == SoundState.Playing || _playing is not null) _buffer.Write(samples, channels);
+            if (_keeper.IsOpen) _buffer.Write(samples, channels);
         }
     }
 
-    // ── The thread that opens and closes ──
-
-    private void Run()
-    {
-        while (true)
-        {
-            bool started, disposed;
-            string? wanted;
-            int rate;
-            SoundBuffer buffer;
-            lock (_lock) (started, disposed, wanted, rate, buffer) = (_started && !_disposed, _disposed, _deviceId, _rate, _buffer);
-            try { Update(started, wanted, rate, buffer); }
-            catch (Exception e)
-            {
-                Close();
-                Tell(SoundState.Waiting, e.Message, null);
-            }
-            if (disposed) return;
-            if (started) _wake.WaitOne(_interval);
-            else _wake.WaitOne();
-        }
-    }
-
-    private void Update(bool started, string? wanted, int rate, SoundBuffer buffer)
-    {
-        if (!started)
-        {
-            Close();
-            Tell(SoundState.Stopped, null, null);
-            return;
-        }
-
-        string? error = null;
-        if (_failed is { } failed)
-        {
-            error = (failed as Exception)?.Message ?? "The device has stopped.";
-            Close();
-        }
-        string? id = wanted ?? _devices.DefaultId();
-        if (_playing is not null && id == _playingId && buffer == _playingBuffer) return;
-
-        Close();
-        if (id is null || !_devices.Exists(id))
-        {
-            Tell(SoundState.Waiting, id is null ? "There is no sound device." : "The sound device is not there.", null);
-            return;
-        }
-        if (error is not null) Tell(SoundState.Waiting, error, null);
-        buffer.Clear();
-        // A device that fails after it was replaced must not stop the new one.
-        var current = new object();
-        _current = current;
-        _playing = _devices.Play(id, rate, buffer, e => { if (_current == current) { _failed = (object?)e ?? current; _wake.Set(); } });
-        (_playingId, _playingBuffer) = (id, buffer);
-        Tell(SoundState.Playing, null, id);
-    }
-
-    private volatile object? _current;
-
-    private void Close()
-    {
-        _current = null;
-        _failed = null;
-        var playing = _playing;
-        (_playing, _playingId, _playingBuffer) = (null, null, null);
-        playing?.Dispose();
-    }
-
-    private void Tell(SoundState state, string? error, string? device)
-    {
-        if (State == state && Error == error && PlayingOn == device) return;
-        (State, Error, PlayingOn) = (state, error, device);
-        try { StateChanged?.Invoke(this, EventArgs.Empty); }
-        // The sound goes on, whatever a listener does.
-        catch (Exception e) { System.Diagnostics.Trace.TraceError("RadioLibrary.Audio: " + e); }
-    }
-
-    public void Dispose()
-    {
-        Thread? thread;
-        lock (_lock)
-        {
-            if (_disposed) return;
-            (_disposed, _started) = (true, false);
-            thread = _thread;
-        }
-        _wake.Set();
-        // Not from within StateChanged, where it would wait for itself.
-        if (thread is not null && thread != Thread.CurrentThread) thread.Join(TimeSpan.FromSeconds(3));
-    }
+    public void Dispose() => _keeper.Dispose();
 }
