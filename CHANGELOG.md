@@ -2,7 +2,7 @@
 
 ## Next
 
-- `RfSpectrum.FlattenNoise` draws uneven noise level, for the look only
+- `FlattenNoise` of `RfSpectrum` and both waterfalls shows uneven noise level, for the look only
 - `SoundRecorder` writes sound to WAV, all of it or only with open squelch, and `SoundPlayer` plays it
 - `SoundInput` takes sound from a sound card, a radio by USB or a virtual cable, so that the decoders work without an SDR
 - `Channelizer` splits a wide stream of IQ samples, so that a hundred receivers can run at once

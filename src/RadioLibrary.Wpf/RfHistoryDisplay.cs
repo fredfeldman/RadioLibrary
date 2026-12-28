@@ -98,6 +98,13 @@ public abstract class RfHistoryDisplay : RfDisplay
     /// </summary>
     [Category("Analysis")] public WaterfallMode Mode { get => Get<WaterfallMode>(ModeProperty); set => SetValue(ModeProperty, value); }
 
+    public static readonly DependencyProperty FlattenNoiseProperty = Register<RfHistoryDisplay, bool>(nameof(FlattenNoise), false, Redraw.Data, changed: d => d.FindUnevenness());
+    /// <summary>
+    /// Shows the noise level where the receiver makes it uneven, in the past too. This is for the look only: the readout and
+    /// measurements keep the levels as received. <see cref="WaterfallMode.Difference"/> leaves it out, as the reference is just as uneven.
+    /// </summary>
+    [Category("Look")] public bool FlattenNoise { get => Get<bool>(FlattenNoiseProperty); set => SetValue(FlattenNoiseProperty, value); }
+
     private protected RfHistoryDisplay()
     {
         _timer = new(DispatcherPriority.Render, Dispatcher) { Interval = TimeSpan.FromMilliseconds(30) };
@@ -131,6 +138,37 @@ public abstract class RfHistoryDisplay : RfDisplay
 
     private protected WaterfallLine? LineAt(int age) => age < 0 || age >= _count ? null : _lines[(_newest - age + _lines.Length) % _lines.Length];
 
+    // Each line keeps how uneven its noise was, so that lines of the past stay as they are when that changes.
+    private readonly NoiseShape _noise = new();
+    private WaterfallLine? _noiseFrom;
+    private DateTime _noiseTime;
+    private double _noiseBinHz;
+    private float[] _noiseRoom = [];
+
+    private void FindUnevenness(WaterfallLine line)
+    {
+        // Another width of the span has other filters.
+        if (line.BinHz != _noiseBinHz) _noise.Reset();
+        // Slow lines still need several, as one alone tells little.
+        line.AddTo(_noise, Math.Clamp((line.Time - _noiseTime).TotalSeconds, 0, 0.3), ref _noiseRoom);
+        line.Unevenness = _noise.Shape;
+        (_noiseFrom, _noiseTime, _noiseBinHz) = (line, line.Time, line.BinHz);
+    }
+
+    /// <summary>For all lines there are. When they are many, those next to each other share it, so that this takes no time.</summary>
+    private void FindUnevenness()
+    {
+        _noise.Reset();
+        if (!FlattenNoise) return;
+        int each = _count / 500 + 1;
+        for (int age = _count - 1; age >= 0; age--)
+        {
+            var line = LineAt(age)!;
+            if (age == _count - 1 || age % each == 0 || line.BinHz != _noiseFrom!.BinHz || line.Bins != _noiseFrom.Bins) FindUnevenness(line);
+            else line.Unevenness = _noiseFrom.Unevenness;
+        }
+    }
+
     /// <summary>How many rows of lines fit into the view.</summary>
     private protected abstract int RowsInView { get; }
     /// <summary>How many lines share a row when time is squeezed.</summary>
@@ -155,7 +193,9 @@ public abstract class RfHistoryDisplay : RfDisplay
     }
 
     /// <summary>What it takes to turn lines into levels per column, read once, because other threads may not read the options.</summary>
-    private protected readonly record struct Projection(double Start, double Span, Detector Detector, bool Interpolate, bool FillTop, WaterfallMode Mode, float Zero, float[]? Background);
+    private protected readonly record struct Projection(double Start, double Span, Detector Detector, bool Interpolate, bool FillTop, bool Flatten, WaterfallMode Mode, float Zero, float[]? Background);
+
+    private bool Flattens => FlattenNoise && Mode != WaterfallMode.Difference;
 
     /// <summary>Room to work in, one for each thread.</summary>
     private protected class Room
@@ -164,7 +204,7 @@ public abstract class RfHistoryDisplay : RfDisplay
     }
 
     private protected Projection CurrentProjection(int width) =>
-        new(ViewStart, ViewSpan, Detector, Interpolate, BinAlignment == BinAlignment.Centered, Mode, (float)LevelZero, Usual(width));
+        new(ViewStart, ViewSpan, Detector, Interpolate, BinAlignment == BinAlignment.Centered, Flattens, Mode, (float)LevelZero, Usual(width));
 
     /// <summary>What a row shows in each column. False if it has no line.</summary>
     private protected bool ProjectRow((int Newest, int Oldest) ages, in Projection by, Span<float> columns, Room room)
@@ -176,7 +216,7 @@ public abstract class RfHistoryDisplay : RfDisplay
             if (LineAt(age) is not { } line) continue;
             if (had > 0 && room.Row.Length != columns.Length) room.Row = new float[columns.Length];
             var into = had == 0 ? columns : room.Row;
-            line.Project(by.Start, by.Span, into, by.Detector, by.Interpolate, by.FillTop, ref room.Levels);
+            line.Project(by.Start, by.Span, into, by.Detector, by.Interpolate, by.FillTop, by.Flatten, ref room.Levels);
             Relate(into, line.Floor, by.Mode, by.Zero, by.Background);
             if (had++ == 0) continue;
             for (int x = 0; x < columns.Length; x++)
@@ -229,6 +269,7 @@ public abstract class RfHistoryDisplay : RfDisplay
         Array.Clear(_lines);
         (_newest, _count) = (-1, 0);
         _joiner.Reset();
+        _noise.Reset();
         Quietly(() => SetCurrentValue(ScrollOffsetProperty, 0));
         OnViewChanged();
         base.Clear();
@@ -246,6 +287,7 @@ public abstract class RfHistoryDisplay : RfDisplay
         Serial++;
         var line = _lines[_newest] ??= new();
         line.Store(joined, start, binHz, time);
+        if (FlattenNoise) FindUnevenness(line);
         if (Mode == WaterfallMode.Difference && _reference.Count == 0) TakeReference();
 
         int offset = ScrollOffset, next = Math.Min(offset + 1, _count - 1);
@@ -452,7 +494,7 @@ public abstract class RfHistoryDisplay : RfDisplay
 
     private List<WaterfallLine> _reference = [];
     private float[]? _background;
-    private (double Start, double Span, int Width, Detector Detector, bool Interpolate, WaterfallMode Mode, object? Of) _backgroundFor;
+    private (double Start, double Span, int Width, Detector Detector, bool Interpolate, WaterfallMode Mode, bool Flatten, object? Of) _backgroundFor;
     private long _backgroundAt;
     private float[] _projected = [];
 
@@ -476,13 +518,13 @@ public abstract class RfHistoryDisplay : RfDisplay
     private protected float[]? Usual(int width)
     {
         if (Mode is not (WaterfallMode.Changes or WaterfallMode.Difference)) return null;
-        var now = (ViewStart, ViewSpan, width, Detector, Interpolate, Mode, Mode == WaterfallMode.Difference ? (object)_reference : _lines);
+        var now = (ViewStart, ViewSpan, width, Detector, Interpolate, Mode, Flattens, Mode == WaterfallMode.Difference ? (object)_reference : _lines);
         if (_background is not null && now == _backgroundFor && !IsBackgroundOld) return _background;
 
         var lines = (Mode == WaterfallMode.Difference ? _reference : Some(0, _count)).ToList();
         var columns = new float[lines.Count][];
         for (int n = 0; n < columns.Length; n++)
-            lines[n].Project(ViewStart, ViewSpan, columns[n] = new float[width], Detector, Interpolate, BinAlignment == BinAlignment.Centered, ref _projected);
+            lines[n].Project(ViewStart, ViewSpan, columns[n] = new float[width], Detector, Interpolate, BinAlignment == BinAlignment.Centered, Flattens, ref _projected);
         var background = new float[width];
         Span<float> values = stackalloc float[BackgroundLines];
         // A station that talks for two thirds of the time is still a change: only what is nearly always there is not.
@@ -532,6 +574,7 @@ public abstract class RfHistoryDisplay : RfDisplay
             double part = (hz - ViewStart) / ViewSpan * all.Length;
             if (part >= 0 && part < all.Length) usual = all[(int)part];
         }
+        if (Flattens) level -= line.UnevennessAt(hz);
         return double.IsNaN(usual) ? text : text + " (" + (level - usual).ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) + " dB)";
     }
 

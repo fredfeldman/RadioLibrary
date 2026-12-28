@@ -16,12 +16,18 @@ internal sealed class WaterfallLine
     /// <summary>In dB, the noise of the whole line.</summary>
     public float Floor { get; private set; }
 
+    /// <summary>How uneven the noise is across the line, by <see cref="NoiseShape"/>. Empty if not known.</summary>
+    public float[] Unevenness { get; set; } = [];
+
+    /// <summary>In dB, how far the noise at a frequency is above that of the line.</summary>
+    public float UnevennessAt(double hz) => NoiseShape.At(Unevenness, (hz - Start) / BinHz / Bins);
+
     public int Bins => _levels.Length;
     /// <summary>In dB.</summary>
     public float this[int bin] => _levels[bin] * 0.01f;
 
     /// <summary>One that stays when this one is used again.</summary>
-    public WaterfallLine Copy() => new() { _levels = [.. _levels], Start = Start, BinHz = BinHz, Time = Time, Floor = Floor };
+    public WaterfallLine Copy() => new() { _levels = [.. _levels], Start = Start, BinHz = BinHz, Time = Time, Floor = Floor, Unevenness = Unevenness };
 
     /// <summary>The bins that a range of frequencies touches. Empty outside the line.</summary>
     public (int From, int To) Range(double startHz, double stopHz)
@@ -37,7 +43,7 @@ internal sealed class WaterfallLine
         if (_levels.Length != bins) _levels = new short[bins];
         for (int i = 0; i < bins; i++)
             _levels[i] = (short)(SpectrumMath.Reduce(levels[(i * group)..Math.Min((i + 1) * group, levels.Length)], Detector.Peak) * 100);
-        (Start, BinHz, Time, Floor) = (start, binHz * group, time, SpectrumMath.NoiseFloor(levels));
+        (Start, BinHz, Time, Floor, Unevenness) = (start, binHz * group, time, SpectrumMath.NoiseFloor(levels), []);
     }
 
     /// <summary>In dB. Null outside the line.</summary>
@@ -47,9 +53,18 @@ internal sealed class WaterfallLine
         return bin >= 0 && bin < _levels.Length ? _levels[(int)bin] / 100.0 : null;
     }
 
+    /// <summary>Adds the noise of this line to what is known of it.</summary>
+    public void AddTo(NoiseShape noise, double seconds, ref float[] scratch)
+    {
+        if (scratch.Length < Bins) scratch = new float[Bins];
+        for (int i = 0; i < Bins; i++) scratch[i] = this[i];
+        noise.Add(scratch.AsSpan(0, Bins), seconds);
+    }
+
     /// <summary>One level per column of the view; -infinity where there is no data.</summary>
+    /// <param name="flatten">Takes <see cref="Unevenness"/> away.</param>
     /// <param name="scratch">Room to work in, kept by the caller from line to line.</param>
-    public void Project(double viewStart, double viewSpan, Span<float> columns, Detector detector, bool interpolate, bool fillTop, ref float[] scratch)
+    public void Project(double viewStart, double viewSpan, Span<float> columns, Detector detector, bool interpolate, bool fillTop, bool flatten, ref float[] scratch)
     {
         // Only the bins in view, and two beside them for the slopes.
         int from = (int)Math.Clamp((viewStart - Start) / BinHz - 2, 0, _levels.Length);
@@ -57,6 +72,8 @@ internal sealed class WaterfallLine
         var levels = _levels.AsSpan(from, to - from);
         if (scratch.Length < levels.Length) scratch = new float[levels.Length];
         for (int i = 0; i < levels.Length; i++) scratch[i] = levels[i] * 0.01f;
+        if (flatten && Unevenness.Length > 0)
+            for (int i = 0; i < levels.Length; i++) scratch[i] -= NoiseShape.At(Unevenness, (from + i + 0.5) / _levels.Length);
         SpectrumMath.Project(scratch.AsSpan(0, levels.Length), Start + from * BinHz, BinHz, viewStart, viewSpan, columns, detector, interpolate, fillTop && to == _levels.Length);
     }
 }

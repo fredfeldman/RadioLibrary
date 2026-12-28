@@ -123,4 +123,131 @@ public class FlattenNoiseTests
         s.Clear();
         s.Render();
     });
+
+    private sealed class Told : RfWaterfall
+    {
+        public string At(double x, double y) => CursorDetail(new(x, y), new(0, 0, 100, 40));
+    }
+
+    private static void Tilt(RfHistoryDisplay w, int lines, int first = 0, double center = 50, double slope = 10)
+    {
+        var random = new Random(first + 1);
+        for (int i = first; i < first + lines; i++)
+            w.Push(Noise(random, x => slope * x, x => Math.Abs(x - 0.6) < 0.01 ? -30 : -200), center, 100, Start.AddSeconds(i * 0.05));
+    }
+
+    private static Told Waterfall(bool flatten = false) =>
+        new Told { FlattenNoise = flatten, ShowState = false, Detector = Detector.Average, ReferenceLevel = -60, LevelRange = 60 }.Bare(40);
+
+    /// <summary>How much brighter the right side is than the left one, in dB, over some rows.</summary>
+    private static double Slope(RfDisplay w, int top = 0, int bottom = 40)
+    {
+        var pixels = w.Render();
+        double Mean(int x0, int x1) => (from x in Enumerable.Range(x0, x1 - x0) from y in Enumerable.Range(top, bottom - top) select (double)pixels[x, y].R).Average();
+        return (Mean(85, 98) - Mean(2, 15)) / 255 * w.LevelRange;
+    }
+
+    [Fact]
+    public void A_waterfall_flattens_the_past_and_only_the_picture() => Wpf.Run(() =>
+    {
+        var w = Waterfall();
+        w.LevelRange = 100;
+        Tilt(w, 60);
+        w.State = WaterfallState.Stopped;
+        var before = w.Render();
+        var measured = w.Measure(10, 90, Start, Start.AddSeconds(2));
+        w.ClearMeasurement();
+        string readout = w.At(5, 10);
+        Assert.InRange(Slope(w), 14, 20);
+
+        w.FlattenNoise = true;
+        Assert.InRange(Slope(w), -2, 2);
+        Assert.Equal(measured, w.Measure(10, 90, Start, Start.AddSeconds(2)));
+        Assert.Equal(readout, w.At(5, 10));
+        w.ClearMeasurement();
+
+        w.FlattenNoise = false;
+        Assert.Equal(before, w.Render());
+    });
+
+    [Fact]
+    public void Lines_that_come_in_are_flattened_as_all_drawn_anew() => Wpf.Run(() =>
+    {
+        var w = Waterfall(true);
+        w.LevelRange = 100;
+        w.Render();
+        Tilt(w, 60);
+        var live = w.Render();
+        Assert.InRange(Slope(w), -2, 2);
+        w.Gamma = 1.1;
+        w.Gamma = 1;
+        Assert.Equal(live, w.Render());
+    });
+
+    [Fact]
+    public void Each_line_keeps_the_noise_it_was_received_with() => Wpf.Run(() =>
+    {
+        var w = Waterfall(true);
+        w.LevelRange = 100;
+        Tilt(w, 100);
+        // The other way round, and long enough to learn that
+        Tilt(w, 100, 100, slope: -10);
+        Assert.InRange(Slope(w), -2, 2);
+        w.ScrollOffset = 110;
+        Assert.InRange(Slope(w), -2, 2);
+    });
+
+    [Fact]
+    public void Many_lines_are_flattened_in_little_time() => Wpf.Run(() =>
+    {
+        var w = Waterfall();
+        w.LevelRange = 100;
+        w.HistoryLines = 3000;
+        Tilt(w, 3000);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        w.FlattenNoise = true;
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 2);
+        foreach (int back in new[] { 0, 1501, 2900 })
+        {
+            w.ScrollOffset = back;
+            Assert.InRange(Slope(w), -2, 2);
+        }
+    });
+
+    [Fact]
+    public void Every_mode_and_both_waterfalls_draw_flattened() => Wpf.Run(() =>
+    {
+        foreach (RfHistoryDisplay w in new RfHistoryDisplay[] { Waterfall(true), new RfWaterfall3D { FlattenNoise = true }.Bare(40) })
+        {
+            Tilt(w, 50);
+            foreach (var mode in Enum.GetValues<WaterfallMode>())
+            {
+                w.Mode = mode;
+                foreach (double zoom in new[] { 1, 50.0 })
+                {
+                    w.Zoom = zoom;
+                    w.Move(new(50, 20));
+                    Tilt(w, 5, 50, 50 + zoom);
+                    w.Render();
+                }
+                w.ResetView();
+            }
+            w.Push([-10f, -20f], 50, 100, Start.AddSeconds(4));
+            w.Render();
+            w.Clear();
+            w.Render();
+        }
+    });
+
+    [Fact]
+    public void A_difference_to_a_reference_is_not_flattened() => Wpf.Run(() =>
+    {
+        var w = Waterfall(true);
+        w.LevelRange = 100;
+        Tilt(w, 40, slope: 0);
+        w.TakeReference();
+        w.Mode = WaterfallMode.Difference;
+        Tilt(w, 60, 40);
+        Assert.InRange(Slope(w), 14, 20);
+    });
 }

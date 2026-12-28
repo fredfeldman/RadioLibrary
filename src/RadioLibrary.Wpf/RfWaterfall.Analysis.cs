@@ -202,7 +202,7 @@ public partial class RfWaterfall
         double height = Math.Min(110, plot.Height / 3), top = plot.Bottom - height;
         dc.DrawRectangle(ReadoutBackground, null, new(plot.Left, top, plot.Width, height));
         var work = new Workspace(Math.Max(1, (int)plot.Width));
-        line.Project(ViewStart, ViewSpan, work.Columns, Detector, Interpolate, BinAlignment == BinAlignment.Centered, ref work.Levels);
+        line.Project(ViewStart, ViewSpan, work.Columns, Detector, Interpolate, BinAlignment == BinAlignment.Centered, FlattenNoise, ref work.Levels);
         var points = new List<Point>();
         for (int x = 0; x < work.Columns.Length; x++)
         {

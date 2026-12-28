@@ -39,12 +39,19 @@ internal sealed class NoiseShape
 
     /// <summary>In dB, how far the noise at a place is above its usual level. 0 if not known.</summary>
     /// <param name="bin">Bin 0 goes from 0 to 1.</param>
-    public float At(double bin)
+    public float At(double bin) => _bins == 0 ? 0 : At(_shape, bin / _bins);
+
+    /// <summary>What is known now, to keep for <see cref="At(float[], double)"/>. Empty if nothing.</summary>
+    public float[] Shape => [.. _shape];
+
+    /// <summary>In dB, how far the noise is above its usual level.</summary>
+    /// <param name="part">The place in the span, from 0 to 1.</param>
+    public static float At(float[] shape, double part)
     {
-        if (_shape.Length == 0) return 0;
-        double at = Math.Clamp(bin / _bins * _shape.Length - 0.5, 0, _shape.Length - 1);
-        int i = Math.Min((int)at, _shape.Length - 2);
-        return _shape[i] + (_shape[i + 1] - _shape[i]) * (float)(at - i);
+        if (shape.Length == 0) return 0;
+        double at = Math.Clamp(part * shape.Length - 0.5, 0, shape.Length - 1);
+        int i = Math.Min((int)at, shape.Length - 2);
+        return shape[i] + (shape[i + 1] - shape[i]) * (float)(at - i);
     }
 
     private void FindShape()

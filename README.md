@@ -573,6 +573,7 @@ Both waterfalls have these, with or without the bar:
 | Time zoom | `TimeZoom`, `ZoomTime(factor)`, `ShowTimeRange(from, to)` |
 | Past | `HistoryLines`: each line takes two bytes per bin, so 2048 lines of 4096 bins are 16 MB |
 | Analysis | `Mode`, `TakeReference()` |
+| Look | `FlattenNoise` |
 
 | `State` | |
 |---|---|
@@ -589,6 +590,7 @@ Both waterfalls have these, with or without the bar:
 | `Difference` | The difference to a reference, such as before and after an antenna was turned |
 
 - A mode, like all else, works on the past too. Except with `Level`, `LevelRange` is how many dB of difference the colours cover: 30 to 40 shows most.
+- `FlattenNoise` shows uneven noise level, as in `RfSpectrum`, and works on the past too. The readout, the level over time and measurements keep the levels as received. `Difference` leaves it out, as the reference is just as uneven.
 - A `TimeZoom` of 4 makes lines four times as high, and 0.25 joins four in a row. The row shows the strongest of them, so that short bursts stay, unless `Detector` says otherwise.
 - A box tells peak, noise, middle, width, drift, and how long and how often a signal is there. `Measurement` has the numbers. It sees no more than the waterfall: `LinesPerSecond` limits how short a burst can be, and the bins how narrow a signal.
 - `IsPaused` is different: it throws away what comes in, as on all displays.

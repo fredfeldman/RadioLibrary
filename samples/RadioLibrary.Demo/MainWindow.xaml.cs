@@ -50,7 +50,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Shows the noise as it is received.</summary>
-    public void LeaveNoise() => _spectrum.FlattenNoise = false;
+    public void LeaveNoise() => _spectrum.FlattenNoise = _waterfall.FlattenNoise = _landscape.FlattenNoise = false;
 
     /// <summary>Looks back at a signal, and measures it.</summary>
     public void ShowAnalysis()
@@ -87,7 +87,7 @@ public partial class MainWindow : Window
         preset.Set(_spectrum, _waterfall);
         _landscape = new RfWaterfall3D
         {
-            SyncWith = _spectrum, FrequencyAxis = FrequencyAxisPlacement.None, Palette = _waterfall.Palette, LevelUnit = _waterfall.LevelUnit, AutoLevel = _waterfall.AutoLevel,
+            SyncWith = _spectrum, FrequencyAxis = FrequencyAxisPlacement.None, Palette = _waterfall.Palette, LevelUnit = _waterfall.LevelUnit, AutoLevel = _waterfall.AutoLevel, FlattenNoise = _waterfall.FlattenNoise,
             ReferenceLevel = _waterfall.ReferenceLevel, LevelRange = _waterfall.LevelRange, BinAlignment = _waterfall.BinAlignment, LinesPerSecond = 12,
         };
         Grid.SetRow(_waterfall, 3);
