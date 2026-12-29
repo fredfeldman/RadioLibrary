@@ -44,6 +44,9 @@ public sealed class Ic9700(Ic9700Address address, bool withSound = true) : IcomC
     /// <summary>The samples a second of <see cref="Sound"/>.</summary>
     public const int SoundRate = IcomPacket.AudioSamplingRate;
 
+    /// <summary>In ms, how long to wait for whether the radio takes us. The tests have a longer one.</summary>
+    internal int StatusTimeout { get; init; } = 2000;
+
     private readonly object _lock = new();
     private IcomControlStream? _control;
     private IcomCivStream? _civ;
@@ -120,7 +123,7 @@ public sealed class Ic9700(Ic9700Address address, bool withSound = true) : IcomC
         }
 
         uint id = (uint)Random.Shared.Next(1, int.MaxValue);
-        var control = _control = new(new(ip, address.ControlPort), id, log);
+        var control = _control = new(new(ip, address.ControlPort), id, log) { StatusTimeout = StatusTimeout };
         control.Lost += OnLost;
         var civ = _civ = new(new(ip, address.CivPort), id, log);
         civ.Lost += OnLost;

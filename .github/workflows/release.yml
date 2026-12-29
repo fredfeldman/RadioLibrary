@@ -30,7 +30,8 @@ jobs:
           version=$(dotnet msbuild src/RadioLibrary.Dsp -getProperty:Version)
           test "$TAG" = "v$version" || { echo "Tag $TAG, but version $version"; exit 1; }
       - run: dotnet build RadioLibrary.slnx -c Release
-      - run: dotnet test RadioLibrary.slnx -c Release --no-build
+      # One project after the other: together they are too much for this computer, and what waits for a radio gives up.
+      - run: dotnet test RadioLibrary.slnx -c Release --no-build -m:1
       - name: Packages and demo
         run: |
           dotnet pack RadioLibrary.slnx -c Release --no-build -o artifacts

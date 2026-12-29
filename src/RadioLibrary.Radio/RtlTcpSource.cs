@@ -7,7 +7,8 @@ namespace RadioLibrary.Radio;
 /// <param name="host">127.0.0.1 for this computer.</param>
 public sealed class RtlTcpSource(string host = "127.0.0.1", int port = 1234) : IqSource
 {
-    private const int Timeout = 5000;
+    /// <summary>In ms. The tests have a longer one, for computers that stand still at times.</summary>
+    internal int Timeout { get; init; } = 5000;
 
     private readonly object _sending = new();
     private TcpClient? _client;

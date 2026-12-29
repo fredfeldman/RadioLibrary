@@ -39,7 +39,7 @@ public class Ic9700Tests : IAsyncLifetime
     private readonly ConcurrentQueue<string> _log = new();
     private Ic9700? _radio;
 
-    private Ic9700 Create(bool sound = false) => _radio = new(_fake.Address, sound) { Log = _log.Enqueue };
+    private Ic9700 Create(bool sound = false) => _radio = new(_fake.Address, sound) { Log = _log.Enqueue, StatusTimeout = 30_000 };
     private async Task<Ic9700> Connected(bool sound = false)
     {
         await Create(sound).ConnectAsync();

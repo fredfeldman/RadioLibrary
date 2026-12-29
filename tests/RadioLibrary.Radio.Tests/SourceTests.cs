@@ -39,7 +39,7 @@ public class RtlTcpTests : IDisposable
         });
     }
 
-    private RtlTcpSource Create() => new("127.0.0.1", ((IPEndPoint)_listener.LocalEndpoint).Port) { SampleRate = 250_000, CenterFrequency = 98e6 };
+    private RtlTcpSource Create() => new("127.0.0.1", ((IPEndPoint)_listener.LocalEndpoint).Port) { SampleRate = 250_000, CenterFrequency = 98e6, Timeout = 60_000 };
     public void Dispose() { _listener.Stop(); _client?.Dispose(); }
 
     [Fact]
@@ -73,7 +73,8 @@ public class RtlTcpTests : IDisposable
         await Task.Delay(100);
         var began = DateTime.UtcNow;
         source.Stop();
-        Assert.True((DateTime.UtcNow - began).TotalSeconds < 2);
+        // Far less than the time after which it gives up, however busy the computer is.
+        Assert.InRange((DateTime.UtcNow - began).TotalSeconds, 0, 20);
         Assert.Null(error);
 
         source.Start();

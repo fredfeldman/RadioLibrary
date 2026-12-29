@@ -9,7 +9,6 @@ internal class IcomControlStream(IPEndPoint remoteEndPoint, uint localId, IcomLo
     private const int HandshakeTimeout = 5000;
     private const int LoginTimeout = 8000;
     private const int RadioNameTimeout = 300;
-    private const int StatusTimeout = 2000;
     private const int LogoutTimeout = 500;
 
     private const string DefaultRadioName = "IC-9700";
@@ -17,6 +16,7 @@ internal class IcomControlStream(IPEndPoint remoteEndPoint, uint localId, IcomLo
     // the radio sends pings twice a second
     public int LostAfter = 10_000;
     public int RenewPeriod = 60_000;
+    public int StatusTimeout = 2000;
 
     private readonly string ComputerName = Environment.MachineName.Length > 16 ? Environment.MachineName[..16] : Environment.MachineName;
     private readonly ushort TokenRequest = (ushort)Random.Shared.Next(0x1000, 0xFFFF);
